@@ -4,7 +4,7 @@ import { WHENS, isReviewWaiting, order, prLane, remainingHours, reviewThreads, s
 import { makeRules } from '../../shared/workflow'
 import type { Rules } from '../../shared/workflow'
 import type { PillColor } from '../../shared/model'
-import type { BgTask, BoardView, ChatTime, OpeningPhase, Pin, Prefs, ProjectSummary, Snapshot, Story, TerminalInfo, TerminalState, TokenUsage, When } from '../../shared/types'
+import type { BgTask, BoardView, ChatTime, HeavyStatus, OpeningPhase, Pin, Prefs, ProjectSummary, Snapshot, Story, TerminalInfo, TerminalState, TokenUsage, When } from '../../shared/types'
 import { api, setProject } from './api'
 import { Card, Tag, itemRef } from './Card'
 import { PrBoard } from './PrBoard'
@@ -866,6 +866,8 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
             <div className="prop-value" title="Cache reads not counted.">
               {compact(today)} today · {compact(total)} across all ticket sessions
             </div>
+            <div className="prop-name">🏋️ Heavy runs</div>
+            <HeavyRuns heavy={snap?.heavy} />
             <div className="prop-name">🧭 Workflow</div>
             <div className="prop-value">{rules.workflow === 'aidlc' ? 'AI-DLC stage commands' : 'Plain: one command per card'}</div>
             {(problem || snap?.error) && (
@@ -1556,4 +1558,27 @@ const isChatKey = (key: string) => key.startsWith('chat-')
 function chatLabel(key: string) {
   const started = new Date(parseInt(key.slice(5), 36))
   return `💬 Chat ${Number.isNaN(started.getTime()) ? '' : started.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+}
+
+/** Who holds the machine-wide lock for test suites and pushes, who waits for it, and the latest runs on hover. */
+function HeavyRuns({ heavy }: { heavy?: HeavyStatus }) {
+  const [running, ...waiting] = heavy?.queue ?? []
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const lines = [
+    running ? `Running: ${running.lane} · ${running.what}${running.deadline ? ` (killed at ${clock(running.deadline)} if still going)` : ''}` : 'Nothing running',
+    ...waiting.map((run, i) => `Waiting #${i + 1}: ${run.lane} · ${run.what}`),
+    ...(heavy?.recent.length ? ['', 'Latest:', ...heavy.recent] : []),
+  ]
+  const minutes = running ? Math.max(0, Math.round((Date.now() - Date.parse(running.since)) / 60_000)) : 0
+  return (
+    <div className="prop-value" title={lines.join('\n')}>
+      {running ? (
+        <span>
+          ▶ <b>{running.lane}</b> {running.what} · {minutes} min{waiting.length > 0 && ` · ${waiting.length} waiting`}
+        </span>
+      ) : (
+        <span className="count">Idle. Sessions run test suites and pushes one at a time.</span>
+      )}
+    </div>
+  )
 }

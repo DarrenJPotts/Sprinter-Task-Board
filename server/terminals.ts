@@ -14,6 +14,7 @@ import type { Screen } from './prompt.js'
 import { newScreen, readPrompt, screenLines } from './prompt.js'
 import type { Project } from './projects.js'
 import { saveState } from './projects.js'
+import { heavyRules } from './heavy.js'
 import { hasTranscript } from './usage.js'
 
 // Enough scrollback that a reopened tab shows where the conversation stands.
@@ -308,12 +309,12 @@ export async function openTerminal(
     if (known && hasTranscript(known, true)) {
       // Same conversation, so the ticket keeps its context; a new prompt goes in as the next turn.
       const prompt = options.isPromptOnlyIfNew ? undefined : options.prompt
-      command = `${config.claudeCommand} --resume ${known} --append-system-prompt ${quote(NARRATE, config.shell)}${prompt ? ` ${quote(prompt, config.shell)}` : ''}`
+      command = `${config.claudeCommand} --resume ${known} --append-system-prompt ${quote(`${NARRATE} ${heavyRules(key)}`, config.shell)}${prompt ? ` ${quote(prompt, config.shell)}` : ''}`
     } else {
       const id = randomUUID()
       saved.sessions[key] = id
       saveState(p)
-      command = `${config.claudeCommand} --session-id ${id} --append-system-prompt ${quote(NARRATE, config.shell)}${options.prompt ? ` ${quote(options.prompt, config.shell)}` : ''}`
+      command = `${config.claudeCommand} --session-id ${id} --append-system-prompt ${quote(`${NARRATE} ${heavyRules(key)}`, config.shell)}${options.prompt ? ` ${quote(options.prompt, config.shell)}` : ''}`
     }
     shell.write(`${command}\r`)
   }

@@ -13,6 +13,7 @@ import type { BgTask, ChatTime, Launched, NewProject, NextStep, Pin, Prefs, Sess
 import { followChat, readChat } from './chat.js'
 import { addCompletedWork, nodeIo } from './ado.js'
 import { checkHealth, checkMachine } from './health.js'
+import { heavyStatus, installHeavy } from './heavy.js'
 import { clearServerLog, logError, serverLog } from './log.js'
 import type { Project } from './projects.js'
 import { allProjects, app as appConfig, createProject, getProject, refresh, removeProject, saveConfig, saveState, setActive, summary, workflowOf } from './projects.js'
@@ -151,6 +152,7 @@ const snapshot = (p: Project): Snapshot => ({
   focusHoursPerDay: p.config.focusHoursPerDay,
   pins: p.config.pins,
   reviews: p.reviews,
+  heavy: heavyStatus(),
 })
 
 const settingsOf = (p: Project): Settings => {
@@ -659,6 +661,7 @@ server.on('upgrade', (req, socket, head) => {
 const port = Number(process.env.SPRINTER_PORT) || appConfig.port
 // Every terminal inherits this, so a chat running in one can reach the API (the sprinter skill uses it).
 process.env.HQ_URL = `http://127.0.0.1:${port}`
+installHeavy()
 server.listen(port, '127.0.0.1', () => {
   console.log(`hq on http://localhost:${port}`)
   const active = getProject(null)

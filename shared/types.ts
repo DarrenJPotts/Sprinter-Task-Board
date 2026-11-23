@@ -205,6 +205,13 @@ export type Pin = {
 /** The ways the board can be shown. */
 export type BoardView = 'board' | 'plan' | 'prs'
 
+/** The machine-wide lock heavy check runs take turns on: the first in the queue holds it. */
+export type HeavyStatus = {
+  queue: { lane: string; what: string; since: string; deadline?: string }[]
+  /** The latest lines of heavy.log, newest first. */
+  recent: string[]
+}
+
 /** A PR someone else opened, waiting for review. */
 export type ReviewPr = {
   id: number
@@ -270,6 +277,7 @@ export type Snapshot = {
   pins: Pin[]
   /** Other people's active PRs, for the reviewer. */
   reviews: ReviewPr[]
+  heavy: HeavyStatus
   /** Changes with every UI build; an open page that sees a new one reloads itself. */
   buildId: string
   /** Time worked in each ticket's chat, and how much of it is not yet logged on the board. */

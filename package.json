@@ -57,7 +57,8 @@
       "build/**",
       "dist/**",
       "package.json",
-      "skills/**"
+      "skills/**",
+      "tools/**"
     ],
     "win": {
       "target": [
