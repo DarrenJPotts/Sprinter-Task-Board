@@ -191,8 +191,6 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
     window.addEventListener('pointerup', up)
   }
   // Compact folds every button bar section to its icons; otherwise labels show and the bar wraps onto rows.
-  const [isBarCompact, setIsBarCompact] = useLocal('hq.barCompact', false)
-  const barCollapsed = isBarCompact ? ['views', 'tools', 'pins'] : []
   // The tab being renamed in place, and what has been typed so far.
   const [renaming, setRenaming] = useState<{ key: string; draft: string } | null>(null)
   const setupProblems = useSetupProblems()
@@ -880,7 +878,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
         </div>
 
         <div className="views">
-          <div data-group="views" className={`bar-group${barCollapsed.includes('views') ? ' collapsed' : ''}`}>
+          <div data-group="views" className="bar-group">
           <button className={`view${view === 'board' ? ' on' : ''}`} onClick={() => setView('board')} title="Board: cards by column">
             ▦<span className="label">Board</span>
           </button>
@@ -892,7 +890,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </button>
           </div>
           <span className="divider" />
-          <div data-group="tools" className={`bar-group${barCollapsed.includes('tools') ? ' collapsed' : ''}`}>
+          <div data-group="tools" className="bar-group">
           <PopHost
             isOpen={isReviewsOpen}
             onClose={() => setIsReviewsOpen(false)}
@@ -981,7 +979,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           )}
           </div>
           <span className="divider" />
-          <div data-group="pins" className={`bar-group${barCollapsed.includes('pins') ? ' collapsed' : ''}`}>
+          <div data-group="pins" className="bar-group">
           {pins.filter(pin => !pin.view).map(pin => pinButton(pin))}
           <PopHost
             isOpen={isAddPinOpen}
@@ -996,15 +994,6 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </PopHost>
           </div>
           <div className="spacer" />
-          <button
-            className={`tool bar-mode${isBarCompact ? ' on' : ''}`}
-            onClick={() => setIsBarCompact(!isBarCompact)}
-            title={isBarCompact ? 'Show the labels' : 'Compact: icons only'}
-            aria-label={isBarCompact ? 'Show the labels' : 'Compact: icons only'}
-            aria-pressed={isBarCompact}
-          >
-            {isBarCompact ? '⇥' : '⇤'}
-          </button>
           <span className="count">
             {snap?.isRefreshing ? 'Refreshing…' : `Updated ${new Date(board.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
           </span>
@@ -1194,7 +1183,8 @@ function TicketHead(props: {
   const box = useRef<HTMLDivElement>(null)
   const isNarrow = useNarrow(box, NARROW_PANE)
   const [isOpened, setIsOpened] = useState(false)
-  const showCompact = isNarrow && !isOpened
+  const [isCompact, setIsCompact] = useLocal('hq.ticketCompact', false)
+  const showCompact = isCompact || (isNarrow && !isOpened)
   const sync = props.syncCommand && rules.hasTaskDrift(story) && !isLive ? props.syncCommand.replaceAll('{id}', String(story.id)) : ''
 
   const main = isLive ? (
@@ -1242,13 +1232,24 @@ function TicketHead(props: {
             className="tool"
             aria-label="Show the whole ticket"
             title="Show the whole ticket"
-            onClick={() => setIsOpened(true)}
+            onClick={() => {
+              setIsCompact(false)
+              setIsOpened(true)
+            }}
           >
             ▾
           </button>
         </div>
       ) : (
         <div className="ticket">
+          <button
+            className="tool ticket-collapse"
+            aria-label="Shrink the ticket to one line"
+            title="Shrink the ticket to one line"
+            onClick={() => (isNarrow ? setIsOpened(false) : setIsCompact(true))}
+          >
+            ▴
+          </button>
           <h2>{story.title}</h2>
           <div className="meta">
             <a href={story.url} target="_blank" rel="noreferrer">
