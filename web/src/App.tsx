@@ -4,7 +4,7 @@ import { WHENS, isReviewWaiting, order, prLane, remainingHours, reviewThreads, s
 import { makeRules } from '../../shared/workflow'
 import type { Rules } from '../../shared/workflow'
 import type { PillColor } from '../../shared/model'
-import type { BgTask, ChatTime, OpeningPhase, Pin, Prefs, ProjectSummary, Snapshot, Story, TerminalInfo, TerminalState, TokenUsage, When } from '../../shared/types'
+import type { BgTask, BoardView, ChatTime, OpeningPhase, Pin, Prefs, ProjectSummary, Snapshot, Story, TerminalInfo, TerminalState, TokenUsage, When } from '../../shared/types'
 import { api, setProject } from './api'
 import { Card, Tag, itemRef } from './Card'
 import { PrBoard } from './PrBoard'
@@ -26,7 +26,7 @@ import { billed, compact, usageTitle } from './tokens'
 // The pin the Reviews panel drives; Setup can change its prompt and mode.
 const REVIEWER = 'reviewer'
 
-type View = 'board' | 'plan' | 'prs'
+type View = BoardView
 type Theme = 'auto' | 'light' | 'dark'
 const NEXT_THEME: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' }
 const THEME_ICON: Record<Theme, string> = { auto: '◐', light: '☀', dark: '☾' }
@@ -770,6 +770,59 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
       </div>
     )
 
+  /** A pin's button: on the pin bar, or floating over the board of the view it belongs to. */
+  const pinButton = (pin: Pin, isFloating = false) => {
+    const terminal = terminalOf.get(pin.key)
+    return (
+      <button
+        key={pin.key}
+        className={`${isFloating ? 'fab' : 'tool'} pin${terminal?.needsYou ? ' alert' : ''}`}
+        aria-label={isFloating ? pin.label : undefined}
+        title={`${pin.mode === 'fresh' ? 'Fresh run' : 'Keep chat'}: ${pin.prompt || 'no prompt'}`}
+        onClick={async () => {
+          // A kept chat that is already open is just shown; a fresh run restarts, so ask first.
+          const isRestart = pin.mode === 'fresh' && terminal?.isAlive
+          if (
+            isRestart &&
+            !(await ask({
+              title: `Restart ${pin.label}?`,
+              body: 'It is running now. A fresh run stops it and starts over with its prompt.',
+              confirm: 'Restart',
+              isDanger: true,
+            }))
+          ) {
+            openTab(pin.key)
+            return
+          }
+          // The tab opens at once and shows the start's progress, rather than after it.
+          openTab(pin.key)
+          if (pin.mode === 'fresh' || !terminal?.isAlive) open(pin.key, api.openPin(pin.key))
+        }}
+      >
+        {terminal?.isAlive && <span className={`dot ${terminal.state}`} title={DOT_TITLE[terminal.state]} />}
+        {isFloating ? (
+          <>
+            {pin.icon || '📌'}
+            <span className="fab-label">{pin.label}</span>
+          </>
+        ) : (
+          <>
+            {pin.icon}
+            <span className={pin.icon ? 'label' : 'pin-name'}>{pin.label}</span>
+          </>
+        )}
+      </button>
+    )
+  }
+
+  const isReviewerUp = terminalOf.get(REVIEWER)?.isAlive === true
+  /** A review tick when the Reviewer runs; otherwise starts it, and its first tick covers every waiting PR. */
+  const reviewTick = () => {
+    if (isReviewerUp) void run(api.sendLine(REVIEWER, 'Run a review tick now, following your brief.'))
+    else open(REVIEWER, api.openPin(REVIEWER))
+    openTab(REVIEWER)
+  }
+
   return (
     <div
       className={`app${tabs.length === 0 ? ' no-side' : ''}${isFullScreen ? ' zoomed' : ''}`}
@@ -927,38 +980,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </div>
           <span className="divider" />
           <div data-group="pins" className={`bar-group${barCollapsed.includes('pins') ? ' collapsed' : ''}`}>
-          {pins.map(pin => {
-            const terminal = terminalOf.get(pin.key)
-            return (
-              <button
-                key={pin.key}
-                className={`tool pin${terminal?.needsYou ? ' alert' : ''}`}
-                title={`${pin.mode === 'fresh' ? 'Fresh run' : 'Keep chat'}: ${pin.prompt || 'no prompt'}`}
-                onClick={async () => {
-                  // A kept chat that is already open is just shown; a fresh run restarts, so ask first.
-                  const isRestart = pin.mode === 'fresh' && terminal?.isAlive
-                  if (
-                    isRestart &&
-                    !(await ask({
-                      title: `Restart ${pin.label}?`,
-                      body: 'It is running now. A fresh run stops it and starts over with its prompt.',
-                      confirm: 'Restart',
-                      isDanger: true,
-                    }))
-                  ) {
-                    openTab(pin.key)
-                    return
-                  }
-                  // The tab opens at once and shows the start's progress, rather than after it.
-                  openTab(pin.key)
-                  if (pin.mode === 'fresh' || !terminal?.isAlive) open(pin.key, api.openPin(pin.key))
-                }}
-              >
-                {terminal?.isAlive && <span className={`dot ${terminal.state}`} title={DOT_TITLE[terminal.state]} />}
-                {pin.icon}<span className={pin.icon ? 'label' : 'pin-name'}>{pin.label}</span>
-              </button>
-            )
-          })}
+          {pins.filter(pin => !pin.view).map(pin => pinButton(pin))}
           <PopHost
             isOpen={isAddPinOpen}
             onClose={() => setIsAddPinOpen(false)}
@@ -997,7 +1019,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
               onOpenStory={key => openTab(key)}
               refOf={refOf}
               reviews={snap?.reviews ?? []}
-              isReviewerUp={terminalOf.get(REVIEWER)?.isAlive === true}
+              isReviewerUp={isReviewerUp}
               onDraftReview={id => {
                 // A Reviewer that is not running drafts every waiting review on its first tick, this one included.
                 if (terminalOf.get(REVIEWER)?.isAlive) void run(api.sendLine(REVIEWER, `Draft a review of PR ${id} now, following your brief.`))
@@ -1069,7 +1091,18 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           )}
         </div>
         <div className="fabs">
-          {unlogged.length > 0 && (
+          {pins.filter(pin => pin.view === view).map(pin => pinButton(pin, true))}
+          {view === 'prs' && (
+            <button
+              className="fab tick"
+              onClick={reviewTick}
+              aria-label="Review tick"
+              title={isReviewerUp ? 'Have the Reviewer run a tick now: it drafts reviews, and posts nothing until you press Post' : 'Start the Reviewer: its first tick drafts every waiting review'}
+            >
+              ▶<span className="fab-label">Review tick</span>
+            </button>
+          )}
+          {view === 'board' && (
             <PopHost
               isOpen={isTimeOpen}
               onClose={() => setIsTimeOpen(false)}
@@ -1077,10 +1110,10 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
                 <button
                   className="fab time"
                   onClick={() => setIsTimeOpen(!isTimeOpen)}
-                  title={`${inHours(unloggedMs)} of chat time not logged`}
-                  aria-label={`Log time: ${inHours(unloggedMs)} not logged`}
+                  aria-label={unlogged.length > 0 ? `Log time: ${inHours(unloggedMs)} not logged` : 'Log time'}
+                  title={unlogged.length > 0 ? `${inHours(unloggedMs)} of chat time not logged` : 'No chat time waiting to be logged'}
                 >
-                  ⏱<span className="badge">{inHours(unloggedMs).replace(' h', 'h')}</span>
+                  ⏱{unlogged.length > 0 ? <span className="badge">{inHours(unloggedMs).replace(' h', 'h')}</span> : <span className="fab-label">Log time</span>}
                 </button>
               }
             >
@@ -1100,15 +1133,18 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
               />
             </PopHost>
           )}
-        <button
-          className={`fab${snap?.isRefreshing ? ' busy' : ''}`}
-          onClick={() => void run(api.refresh())}
-          disabled={snap?.isRefreshing}
-          title="Read the board again"
-          aria-label="Read the board again"
-        >
-          ⟳
-        </button>
+          {view !== 'plan' && (
+            <button
+              className={`fab${snap?.isRefreshing ? ' busy' : ''}`}
+              onClick={() => void run(api.refresh())}
+              disabled={snap?.isRefreshing}
+              aria-label="Refresh"
+              title={view === 'prs' ? 'Read the PRs and the board again' : 'Read the board again'}
+            >
+              <span className="spin">⟳</span>
+              <span className="fab-label">Refresh</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1152,12 +1188,11 @@ function TicketHead(props: {
   const { rules, story, command, why, isLive } = props
   const lines = rules.drift(story)
   const threads = reviewThreads(story)
-  const [isCompact, setIsCompact] = useLocal('hq.ticketCompact', false)
   // A narrow pane gets the one-line header by itself, so the terminal keeps its room; ▾ opens it anyway.
   const box = useRef<HTMLDivElement>(null)
   const isNarrow = useNarrow(box, NARROW_PANE)
   const [isOpened, setIsOpened] = useState(false)
-  const showCompact = isCompact || (isNarrow && !isOpened)
+  const showCompact = isNarrow && !isOpened
   const sync = props.syncCommand && rules.hasTaskDrift(story) && !isLive ? props.syncCommand.replaceAll('{id}', String(story.id)) : ''
 
   const main = isLive ? (
@@ -1205,24 +1240,13 @@ function TicketHead(props: {
             className="tool"
             aria-label="Show the whole ticket"
             title="Show the whole ticket"
-            onClick={() => {
-              setIsCompact(false)
-              setIsOpened(true)
-            }}
+            onClick={() => setIsOpened(true)}
           >
             ▾
           </button>
         </div>
       ) : (
         <div className="ticket">
-          <button
-            className="tool ticket-collapse"
-            aria-label="Shrink the ticket to one line"
-            title="Shrink the ticket to one line"
-            onClick={() => (isNarrow ? setIsOpened(false) : setIsCompact(true))}
-          >
-            ▴
-          </button>
           <h2>{story.title}</h2>
           <div className="meta">
             <a href={story.url} target="_blank" rel="noreferrer">

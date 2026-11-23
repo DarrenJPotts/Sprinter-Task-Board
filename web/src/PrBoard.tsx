@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
-import { PR_LANES, isReviewWaiting as isWaiting, prLane, prReason } from '../../shared/model'
+import { PR_LANES, isReviewWaiting, prLane, prReason } from '../../shared/model'
 import type { PillColor, PrLane } from '../../shared/model'
 import type { Rules } from '../../shared/workflow'
 import type { Checks, MyPr, PlanHint, ReviewPr, Story } from '../../shared/types'
@@ -18,6 +18,10 @@ const CHECKS: Record<Checks, { color: PillColor; text: string } | undefined> = {
   fail: { color: 'red', text: '✗ build failed' },
 }
 
+// Your own open PRs: the ones waiting on you first, then those ready to complete, then those waiting on a reviewer.
+const MOVE_ORDER: Record<PrLane, number> = { mine: 0, ready: 1, theirs: 2, done: 3 }
+const LANE_OF = new Map(PR_LANES.map(lane => [lane.lane, lane]))
+
 /** How long ago, roughly: "just now", "5 h", "3 d". */
 function since(iso: string | undefined, now: number): string {
   const at = iso ? Date.parse(iso) : NaN
@@ -28,12 +32,7 @@ function since(iso: string | undefined, now: number): string {
   return `${Math.floor(hours / 24)} d`
 }
 
-/** Open lanes put the longest wait first; Done puts the latest first. */
-function ordered(prs: MyPr[], lane: PrLane): MyPr[] {
-  return lane === 'done'
-    ? [...prs].sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
-    : [...prs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-}
+const oldestFirst = <T extends { createdAt: string }>(list: T[]) => [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
 type Props = {
   prs: MyPr[]
@@ -53,122 +52,84 @@ type Props = {
   onDraftReview: (id: number) => void
 }
 
-/** Your PRs by whose move it is (yours, a reviewer's, ready for a person to complete, or done), and other people's to review. */
+/**
+ * Other people's PRs by what they need from you (a first review, or nothing more: approved already), then your own
+ * open PRs, your completed ones, and other people's that are not ready for review.
+ */
 export function PrBoard({ prs, stories, rules, hints, isShown, onOpenStory, refOf, reviews, isReviewerUp, onDraftReview }: Props) {
   const now = Date.now()
   const [isAllDone, setIsAllDone] = useState(false)
+
+  const needsReview = oldestFirst(reviews.filter(isReviewWaiting))
+  const approved = oldestFirst(reviews.filter(pr => !pr.isDraft && pr.approvals > 0 && pr.changesAsked === 0))
+  const notReady = oldestFirst(reviews.filter(pr => pr.isDraft || pr.changesAsked > 0))
+  const open = oldestFirst(prs.filter(pr => !pr.isCompleted)).sort((a, b) => MOVE_ORDER[prLane(a)] - MOVE_ORDER[prLane(b)])
+  const done = prs.filter(pr => pr.isCompleted).sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
+  const doneShown = isAllDone ? done : done.slice(0, DONE_SHOWN)
+
+  const review = (pr: ReviewPr) => <ReviewCard key={pr.id} pr={pr} isReviewerUp={isReviewerUp} now={now} onDraftReview={onDraftReview} />
+  const mine = (pr: MyPr) => (
+    <PrCard
+      key={pr.id}
+      pr={pr}
+      story={pr.storyId ? stories.get(String(pr.storyId)) : undefined}
+      rules={rules}
+      hint={pr.storyId ? hints[pr.storyId] : undefined}
+      isSelected={pr.storyId ? isShown(String(pr.storyId)) : false}
+      now={now}
+      onOpenStory={onOpenStory}
+      refOf={refOf}
+    />
+  )
+
   return (
     <>
-      {PR_LANES.map(({ lane, name, color }) => {
-        const toReview =
-          lane === 'theirs' ? (
-            <ReviewLane key="review" reviews={reviews} isReviewerUp={isReviewerUp} now={now} onDraftReview={onDraftReview} />
-          ) : null
-        const all = ordered(
-          prs.filter(pr => prLane(pr) === lane),
-          lane,
-        )
-        const here = lane === 'done' && !isAllDone ? all.slice(0, DONE_SHOWN) : all
-        // Reviewing is on you too, so it sits beside Your move, before the PRs that wait on others.
-        return [
-          toReview,
-          <div key={lane} className={`lane ${color}`}>
-            <div className="lane-head">
-              <Tag color={color}>{name}</Tag>
-              <span className="count">{all.length}</span>
-            </div>
-            <div className="cards">
-              {here.length === 0 && <p className="lane-empty">{lane === 'mine' ? 'Nothing waiting on you.' : 'None.'}</p>}
-              {here.map(pr => (
-                <PrCard
-                  key={pr.id}
-                  pr={pr}
-                  story={pr.storyId ? stories.get(String(pr.storyId)) : undefined}
-                  rules={rules}
-                  hint={pr.storyId ? hints[pr.storyId] : undefined}
-                  isSelected={pr.storyId ? isShown(String(pr.storyId)) : false}
-                  now={now}
-                  onOpenStory={onOpenStory}
-                  refOf={refOf}
-                />
-              ))}
-              {all.length > DONE_SHOWN && lane === 'done' && (
-                <button className="tool" onClick={() => setIsAllDone(!isAllDone)}>
-                  {isAllDone ? 'Show fewer' : `Show all ${all.length}`}
-                </button>
-              )}
-            </div>
-          </div>,
-        ]
-      })}
+      <Lane name="Needs review" color="purple" count={needsReview.length} empty="Nothing waiting on a review." title="Other people's PRs nobody has approved yet">
+        {needsReview.map(review)}
+      </Lane>
+      <Lane name="Has approvals" color="green" count={approved.length} empty="None." title="Other people's PRs someone has approved already">
+        {approved.map(review)}
+      </Lane>
+      <Lane
+        name="My PRs"
+        color="blue"
+        count={open.length}
+        badge={open.filter(pr => prLane(pr) === 'mine').length}
+        empty="No open PRs of yours."
+        title="Your open PRs, the ones waiting on you first"
+      >
+        {open.map(mine)}
+      </Lane>
+      <Lane name="Done" color="gray" count={done.length} empty="None in the last two weeks." title="Your PRs completed in the last two weeks, latest first">
+        {doneShown.map(mine)}
+        {done.length > DONE_SHOWN && (
+          <button className="tool" onClick={() => setIsAllDone(!isAllDone)}>
+            {isAllDone ? 'Show fewer' : `Show all ${done.length}`}
+          </button>
+        )}
+      </Lane>
+      <Lane name="Not ready" color="gray" count={notReady.length} empty="None." title="Other people's drafts, and PRs a reviewer sent back to their author">
+        {notReady.map(review)}
+      </Lane>
     </>
   )
 }
 
-/** Other people's open PRs: the ones nobody has approved first, the longest wait first. */
-function ReviewLane({ reviews, isReviewerUp, now, onDraftReview }: { reviews: ReviewPr[]; isReviewerUp: boolean; now: number; onDraftReview: (id: number) => void }) {
-  const sorted = [...reviews].sort((a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || a.createdAt.localeCompare(b.createdAt))
+function Lane(props: { name: string; color: PillColor; count: number; badge?: number; empty: string; title: string; children: ReactNode }) {
   return (
-    <div className="lane purple">
-      <div className="lane-head">
-        <Tag color="purple">To review</Tag>
-        <span className="count" title="Waiting on a first approval, of all open">
-          {reviews.filter(isWaiting).length} / {reviews.length}
-        </span>
+    <div className={`lane ${props.color}`}>
+      <div className="lane-head" title={props.title}>
+        <Tag color={props.color}>{props.name}</Tag>
+        <span className="count">{props.count}</span>
+        {props.badge ? (
+          <span className="badge" title="Waiting on you">
+            {props.badge} on you
+          </span>
+        ) : null}
       </div>
       <div className="cards">
-        {sorted.length === 0 && <p className="lane-empty">Nothing to review.</p>}
-        {sorted.map(pr => {
-          const open = () => window.open(pr.url, '_blank')
-          const state = pr.isDraft
-            ? 'Draft: not ready for review yet'
-            : pr.changesAsked > 0
-              ? 'Changes asked: waiting on its author'
-              : pr.approvals > 0
-                ? `${pr.approvals} approval${pr.approvals === 1 ? '' : 's'} already`
-                : 'No approval yet'
-          return (
-            <div
-              key={pr.id}
-              className={`card pr-card review${isWaiting(pr) ? '' : ' quiet'}`}
-              role="button"
-              tabIndex={0}
-              aria-label={`PR ${pr.id} ${pr.title}`}
-              title="Open the PR"
-              onClick={open}
-              onKeyDown={event => {
-                if (event.target !== event.currentTarget) return
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  open()
-                }
-              }}
-            >
-              <div className="card-actions" onClick={event => event.stopPropagation()}>
-                <button
-                  title={isReviewerUp ? 'Have the Reviewer draft a review of it; nothing is posted until you press Post' : 'Start the Reviewer: its first tick drafts every waiting review'}
-                  onClick={() => onDraftReview(pr.id)}
-                >
-                  ✎
-                </button>
-              </div>
-              <div className="card-title">
-                <span className="card-ref">PR {pr.id}</span> {pr.title}
-              </div>
-              <div className="pr-reason">{state}</div>
-              <div className="card-tags">
-                {pr.isDraft && <Tag color="gray">draft</Tag>}
-                {pr.approvals > 0 && <Tag color="green">✓ {pr.approvals} approved</Tag>}
-                {pr.changesAsked > 0 && <Tag color="red">changes asked</Tag>}
-              </div>
-              <div className="card-foot">
-                <span>{pr.author}</span>
-                <span>·</span>
-                <span>open {since(pr.createdAt, now)}</span>
-              </div>
-            </div>
-          )
-        })}
+        {props.count === 0 && <p className="lane-empty">{props.empty}</p>}
+        {props.children}
       </div>
     </div>
   )
@@ -186,6 +147,7 @@ function PrCard(props: {
 }) {
   const { pr, story, rules, now } = props
   const lane = prLane(pr)
+  const move = LANE_OF.get(lane)!
   const checks = CHECKS[pr.checks]
   // A story on your board opens its tab; any other PR opens in the tracker.
   const open = () => (story ? props.onOpenStory(String(story.id)) : window.open(pr.url, '_blank'))
@@ -219,6 +181,7 @@ function PrCard(props: {
       </div>
       <div className="pr-reason">{prReason(pr)}</div>
       <div className="card-tags">
+        {lane !== 'done' && <Tag color={move.color}>{move.name}</Tag>}
         {KIND[pr.kind] && <Tag color="purple">{KIND[pr.kind]}</Tag>}
         {pr.target && (
           <span title={pr.target}>
@@ -244,6 +207,58 @@ function PrCard(props: {
             <span className="cmd">{command}</span>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Someone else's PR: who opened it, where it stands, and a pencil that has the Reviewer draft a review of it. */
+function ReviewCard({ pr, isReviewerUp, now, onDraftReview }: { pr: ReviewPr; isReviewerUp: boolean; now: number; onDraftReview: (id: number) => void }) {
+  const open = () => window.open(pr.url, '_blank')
+  const state = pr.isDraft
+    ? 'Draft: not ready for review yet'
+    : pr.changesAsked > 0
+      ? 'Changes asked: waiting on its author'
+      : pr.approvals > 0
+        ? `${pr.approvals} approval${pr.approvals === 1 ? '' : 's'} already`
+        : 'No approval yet'
+  return (
+    <div
+      className="card pr-card review"
+      role="button"
+      tabIndex={0}
+      aria-label={`PR ${pr.id} ${pr.title}`}
+      title="Open the PR"
+      onClick={open}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open()
+        }
+      }}
+    >
+      <div className="card-actions" onClick={event => event.stopPropagation()}>
+        <button
+          title={isReviewerUp ? 'Have the Reviewer draft a review of it; nothing is posted until you press Post' : 'Start the Reviewer: its first tick drafts every waiting review'}
+          onClick={() => onDraftReview(pr.id)}
+        >
+          ✎
+        </button>
+      </div>
+      <div className="card-title">
+        <span className="card-ref">PR {pr.id}</span> {pr.title}
+      </div>
+      <div className="pr-reason">{state}</div>
+      <div className="card-tags">
+        {pr.isDraft && <Tag color="gray">draft</Tag>}
+        {pr.approvals > 0 && <Tag color="green">✓ {pr.approvals} approved</Tag>}
+        {pr.changesAsked > 0 && <Tag color="red">changes asked</Tag>}
+      </div>
+      <div className="card-foot">
+        <span>{pr.author}</span>
+        <span>·</span>
+        <span>open {since(pr.createdAt, now)}</span>
       </div>
     </div>
   )

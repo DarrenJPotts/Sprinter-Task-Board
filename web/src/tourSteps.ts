@@ -21,17 +21,17 @@ export function tourSteps(workflow: Workflow): TourStep[] {
     },
     {
       title: 'Board',
-      body: "Your tickets in the tracker's own columns, read straight from the tracker. It costs no tokens and refreshes every five minutes.",
+      body: "Your tickets in the tracker's own columns, read straight from the tracker. It costs no tokens and refreshes every five minutes; its floating buttons are ⟳ Refresh and ⏱ Log time, for chat time not yet on the board.",
       target: byText('.views .view', 'Board'),
     },
     {
       title: 'Plan',
-      body: 'The same tickets sorted into Today, This week, Next week and Parked. Drag a card between them; your moves and ★ stars are saved.',
+      body: 'The same tickets sorted into Today, This week, Next week and Parked. Drag a card between them; your moves and ★ stars are saved. A pin set to float on the Plan in ⚙ Setup, such as a re-plan, sits in its corner.',
       target: byText('.views .view', 'Plan'),
     },
     {
       title: 'PRs',
-      body: "Your own pull requests by whose move it is: yours (threads, changes asked, a failed build, a draft), a reviewer's, ready for a person to complete, or done. To review lists other people's, those nobody has approved first; ✎ has the Reviewer draft one. The badge counts your own that wait on you.",
+      body: "Other people's PRs that need a review or already have approvals, your own open PRs (the ones waiting on you first), what you completed lately, and others' drafts. ✎ on a card, or the floating ▶ Review tick, has the Reviewer draft reviews. The badge counts your own PRs that wait on you.",
       target: byText('.views .view', 'PRs'),
     },
     {

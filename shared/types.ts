@@ -198,7 +198,12 @@ export type Pin = {
   /** `{sprint}` becomes the current sprint's name. */
   prompt: string
   mode: 'resume' | 'fresh'
+  /** Floats in that view's corner instead of sitting on the pin bar, e.g. a re-plan on the Plan. */
+  view?: BoardView
 }
+
+/** The ways the board can be shown. */
+export type BoardView = 'board' | 'plan' | 'prs'
 
 /** A PR someone else opened, waiting for review. */
 export type ReviewPr = {

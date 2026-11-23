@@ -263,7 +263,7 @@ function PinEditor({ pins, onChange }: { pins: Pin[]; onChange: (pins: Pin[]) =>
       <h3>Pinned chats</h3>
       <p className="count">
         <strong>Keep chat</strong> reopens one conversation and sends the prompt only the first time. <strong>Fresh run</strong>{' '}
-        starts a new conversation with the prompt on every press. <code>{'{sprint}'}</code> becomes the sprint's name.
+        starts a new conversation with the prompt on every press. <code>{'{sprint}'}</code> becomes the sprint's name. A pin set to float on a view shows only there, in the board's corner.
       </p>
       {pins.map((pin, at) => (
         <div key={`${pin.key}-${at}`} className="pin-row">
@@ -272,6 +272,17 @@ function PinEditor({ pins, onChange }: { pins: Pin[]; onChange: (pins: Pin[]) =>
           <select value={pin.mode} onChange={e => change(at, { mode: e.target.value as Pin['mode'] })} aria-label="Mode">
             <option value="fresh">Fresh run</option>
             <option value="resume">Keep chat</option>
+          </select>
+          <select
+            value={pin.view ?? ''}
+            onChange={e => change(at, { view: (e.target.value || undefined) as Pin['view'] })}
+            aria-label="Shows on"
+            title="Where its button sits: the pin bar, or floating in the corner of one view only"
+          >
+            <option value="">On the pin bar</option>
+            <option value="board">Floats on Board</option>
+            <option value="plan">Floats on Plan</option>
+            <option value="prs">Floats on PRs</option>
           </select>
           <button type="button" className="tool" title="Remove pin" onClick={() => onChange(pins.filter((_, i) => i !== at))}>
             ✕

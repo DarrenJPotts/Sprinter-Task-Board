@@ -110,7 +110,7 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; 
 
 /* Board */
 .board { display: flex; align-items: flex-start; gap: 22px; padding: 26px 40px 48px; overflow: auto; flex: 1; min-height: 0; }
-/* Refresh floats over the board, clear of the lanes' scrollbars, so it never leaves the board's corner. */
+/* Each view's own buttons float over the board, clear of the lanes' scrollbars, so they never leave its corner. */
 .fabs { position: absolute; right: 28px; bottom: 28px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
 /* Under the toolbar's popovers, but the open time sheet rises over the toolbar it can reach up to. */
 .fabs:has(.popover) { z-index: 15; }
@@ -121,8 +121,18 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; 
 }
 .fab:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--shadow); }
 .fab:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--shadow); }
-.fab.time { background: var(--c-yellow); }
-.fab.time .badge { position: absolute; top: -8px; right: -12px; margin: 0; }
+.fab.time, .fab.pin { background: var(--c-yellow); }
+.fab.tick { background: var(--c-purple); }
+.fab.pin.alert { background: var(--c-pink); }
+.fab .badge { position: absolute; top: -8px; right: -12px; margin: 0; }
+.fab .dot { position: absolute; top: 2px; left: 2px; margin: 0; }
+/* What a round button does, said beside it while it is pointed at or focused. */
+.fab-label {
+  position: absolute; right: calc(100% + 10px); top: 50%; translate: 0 -50%; padding: 3px 8px; white-space: nowrap;
+  border: var(--b) solid var(--edge); border-radius: 4px; background: var(--surface); color: var(--ink); font-size: 13px;
+  opacity: 0; pointer-events: none; transition: opacity 80ms;
+}
+.fab:hover .fab-label, .fab:focus-visible .fab-label { opacity: 1; }
 /* The time sheet opens up and to the left of its button, which sits in the board's corner. */
 .fabs .pop-host > .popover.timesheet { top: auto; bottom: 0; right: calc(100% + 12px); left: auto; width: min(560px, 70vw); max-height: 70vh; }
 .timesheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
@@ -133,9 +143,11 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; 
 .timesheet-row:first-of-type { border-top: 0; }
 .timesheet-title { font-weight: 700; text-align: left; }
 .timesheet-title:hover { text-decoration: underline; }
-.fab.busy { cursor: progress; animation: fab-spin 1s linear infinite; }
-@keyframes fab-spin { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .fab.busy { animation: none; opacity: 0.6; } }
+.fab .spin { display: inline-block; }
+.fab.busy { cursor: progress; }
+.fab.busy .spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .fab.busy .spin { animation: none; } }
 .lane {
   width: 280px; flex: 0 0 280px; background: var(--side); border: var(--b-thick) solid var(--edge);
   border-radius: var(--radius); box-shadow: var(--lift-big) var(--lift-big) 0 var(--shadow); overflow: hidden;
@@ -183,9 +195,7 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; 
 }
 .card.on .pr-reason { color: rgba(0, 0, 0, 0.75); }
 .lane-empty { margin: 0; color: var(--ink-2); font-size: 13px; }
-/* A draft, or a PR someone already approved, can wait: it stays listed but steps back. */
-.pr-card.review.quiet { opacity: 0.6; }
-.pr-card.review.quiet:hover, .pr-card.review.quiet:focus-visible { opacity: 1; }
+.lane-head .badge { margin-left: auto; }
 .card:hover .card-actions { display: flex; }
 .card-actions button {
   width: 26px; height: 26px; display: grid; place-items: center; background: var(--c-pink); color: #000;
@@ -246,7 +256,7 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; 
 .term-skeleton-head p { margin: 4px 0 0; font-size: 13px; color: #a0a0a8; }
 .term-skeleton .spinner {
   flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%;
-  border: 3px solid #ffdc5844; border-top-color: #ffdc58; animation: fab-spin 0.9s linear infinite;
+  border: 3px solid #ffdc5844; border-top-color: #ffdc58; animation: spin 0.9s linear infinite;
 }
 .term-skeleton-lines { display: flex; flex-direction: column; gap: 12px; }
 .term-skeleton-lines .bar {
@@ -333,7 +343,7 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; 
 .tool.pin.alert { background: var(--c-pink); }
 .pins-editor { display: flex; flex-direction: column; gap: 10px; border-top: var(--b-thick) solid var(--edge); padding-top: 14px; }
 .pins-editor code { font-family: var(--mono); }
-.pin-row { display: grid; grid-template-columns: 48px 1fr 130px auto; gap: 8px; align-items: center; padding: 10px; border: var(--b) solid var(--edge); border-radius: var(--radius); }
+.pin-row { display: grid; grid-template-columns: 48px 1fr 120px 110px auto; gap: 8px; align-items: center; padding: 10px; border: var(--b) solid var(--edge); border-radius: var(--radius); }
 .pin-row input, .pin-row select { font: inherit; font-weight: 500; padding: 6px 8px; border: var(--b) solid var(--edge); border-radius: 4px; background: var(--bg); color: var(--ink); min-width: 0; }
 .pin-row .pin-icon { text-align: center; }
 .pin-row .pin-prompt { grid-column: 1 / -1; font-family: var(--mono); font-size: 12px; }
@@ -605,7 +615,6 @@ html, body { overflow: hidden; }
 /* The ticket header shrinks to one line, so the terminal below it gets the room. */
 .ticket { position: relative; }
 .ticket h2 { padding-right: 44px; }
-.ticket-collapse { position: absolute; top: 10px; right: 10px; padding: 2px 9px; }
 .ticket.compact { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; font-weight: 700; }
 .ticket.compact .ticket-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ticket.compact .tool { flex: 0 0 auto; padding: 3px 9px; }

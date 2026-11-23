@@ -576,6 +576,7 @@ function cleanPins(pins: Partial<Pin>[]): Pin[] {
         icon: typeof pin.icon === 'string' && pin.icon.trim() ? pin.icon.trim() : '📌',
         prompt: typeof pin.prompt === 'string' ? pin.prompt : '',
         mode: pin.mode === 'resume' ? 'resume' : 'fresh',
+        ...(pin.view === 'board' || pin.view === 'plan' || pin.view === 'prs' ? { view: pin.view } : {}),
       } satisfies Pin
     })
 }

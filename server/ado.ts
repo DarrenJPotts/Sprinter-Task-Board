@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 
-import { itemOfBranch, prKind } from '../shared/model.js'
+import { columnIndex, itemOfBranch, prKind } from '../shared/model.js'
 import type { Board, Checks, MyPr, ReviewPr, Sprint, Story, Task } from '../shared/types.js'
 
 import type { AdoConfig } from './config.js'
@@ -194,7 +194,9 @@ export async function readBoard(io: AdoIo, config: AdoConfig, now: number): Prom
 
   const columns = await boardColumns(io, config).catch(() => [] as string[])
   // Any column a story sits in that the board call missed still gets a lane, after the known ones.
-  for (const story of stories) if (!columns.includes(story.column)) columns.push(story.column)
+  const missed = [...new Set(stories.map(story => story.column))].filter(column => !columns.includes(column))
+  // In flow order, not the order stories came in: when the board call fails, every column is a missed one.
+  columns.push(...missed.sort((x, y) => columnIndex(x) - columnIndex(y)))
 
   return { sprint, stories, columns, fetchedAt: now, prs }
 }
