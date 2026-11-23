@@ -530,6 +530,7 @@ export function ChatView({ termKey, ...composer }: { termKey: string } & Compose
   const shown = entries.length > limit ? entries.slice(-limit) : entries
 
   // New messages keep the view at the bottom only if it was there; reading further up is left alone.
+  // A message just sent counts too: its bubble is drawn after the send has scrolled down.
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
@@ -537,7 +538,7 @@ export function ChatView({ termKey, ...composer }: { termKey: string } & Compose
       el.scrollTop = keep.current.top + (el.scrollHeight - keep.current.height)
       keep.current = null
     } else if (stick.current) el.scrollTop = el.scrollHeight
-  }, [entries, limit, composer.state])
+  }, [entries, limit, composer.state, pending])
 
   const showEarlier = () => {
     if (box.current) keep.current = { height: box.current.scrollHeight, top: box.current.scrollTop }
