@@ -883,3 +883,18 @@ html, body { overflow: hidden; }
 .head-summary { font-weight: 700; font-size: 13px; padding: 2px 8px; border: var(--b) solid var(--edge); border-radius: 4px; background: var(--surface); white-space: nowrap; }
 .head-summary.over { background: var(--over); color: #000; }
 .head-problem { margin: 10px 0 0; display: inline-block; }
+
+/* A side pulled past its narrowest folds to a rail at the window's edge; drag the rail, or click it, to bring it back. */
+.app.folded-side { grid-template-columns: minmax(0, 1fr) 34px; }
+.app.folded-side > .side { display: none; }
+.app.folded-board { grid-template-columns: 34px minmax(0, 1fr); }
+.app.folded-board > .main { display: none; }
+.grip.rail { display: grid; place-items: center; background: var(--side); border-left: var(--b-thick) solid var(--edge); border-right: 0; cursor: col-resize; }
+.app.folded-board .grip.rail { border-left: 0; border-right: var(--b-thick) solid var(--edge); }
+.grip.rail:hover, .grip.rail.dragging { background: var(--c-pink); }
+.grip.rail:focus-visible { outline: 3px solid var(--accent-2); outline-offset: -3px; }
+.rail-tab {
+  writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 3px; color: #000; background: var(--c-pink);
+  border: var(--b) solid #000; border-radius: 4px; box-shadow: 2px 2px 0 #000; pointer-events: none;
+}

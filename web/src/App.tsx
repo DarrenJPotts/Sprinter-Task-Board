@@ -26,6 +26,12 @@ import { billed, compact, usageTitle } from './tokens'
 
 // The pin the Reviews panel drives; Setup can change its prompt and mode.
 const REVIEWER = 'reviewer'
+// The board and the chats each resist at their narrowest; pulled this much further they fold away to a rail.
+const GRIP_W = 10
+const SIDE_MIN = 320
+const SIDE_FOLD_AT = 220
+const BOARD_MIN = 360
+const BOARD_FOLD_AT = 240
 
 type View = BoardView
 type Theme = 'auto' | 'light' | 'dark'
@@ -141,6 +147,8 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
   const [isHeadOpen, setIsHeadOpen] = useLocal(`${ns}headOpen`, true)
   const [hidden, setHidden] = useLocal<string[]>(`${ns}hidden`, ['Done', 'Off-sprint'])
   const [sideWidth, setSideWidth] = useLocal(`${ns}sideWidth`, Math.min(640, Math.max(360, Math.round(window.innerWidth * 0.4))))
+  // Which side the grip has folded away to a rail, if either.
+  const [folded, setFolded] = useLocal<'none' | 'board' | 'side'>(`${ns}folded`, 'none')
   const [layout, setLayout] = useLocal<LayoutNode | null>(`${ns}layout`, project === 'lcv' ? legacyLayout() : null)
   const layoutRef = useRef(layout)
   layoutRef.current = layout
@@ -375,16 +383,40 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
   // Reopens a terminal as it was: the same Claude conversation with no new prompt, or a plain shell.
   const resume = (key: string) => open(key, api.openTerminal(key, key.endsWith('-shell') ? { isShellOnly: true } : {}))
 
+  // Drags the grip between the board and the chats. Either side resists at its narrowest, and folds away to a rail
+  // when pulled further; dragging the rail (or clicking it) brings that side back.
   const startGrip = (event: React.PointerEvent) => {
+    if (event.button !== 0) return
+    event.preventDefault()
     const startX = event.clientX
-    const startW = sideWidth
+    const total = window.innerWidth - GRIP_W
+    const startW = folded === 'side' ? 0 : folded === 'board' ? total : sideWidth
+    // The width before this drag: a fold remembers it, so the rail brings the panels back as they were.
+    const restoreW = sideWidth
+    let hasMoved = false
     const grip = event.currentTarget
     grip.classList.add('dragging')
-    const move = (e: PointerEvent) => setSideWidth(Math.min(1200, Math.max(320, startW + startX - e.clientX)))
+    const move = (e: PointerEvent) => {
+      if (Math.abs(e.clientX - startX) > 4) hasMoved = true
+      if (!hasMoved) return
+      const want = startW + startX - e.clientX
+      if (want < SIDE_FOLD_AT || total - want < BOARD_FOLD_AT) {
+        setFolded(want < SIDE_FOLD_AT ? 'side' : 'board')
+        setSideWidth(restoreW)
+      } else {
+        setFolded('none')
+        setSideWidth(Math.min(total - BOARD_MIN, Math.max(SIDE_MIN, want)))
+      }
+    }
     const up = () => {
       grip.classList.remove('dragging')
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      // A click on a rail, with no drag, opens the folded side again at the width it had.
+      if (!hasMoved && folded !== 'none') {
+        setFolded('none')
+        setSideWidth(Math.min(total - BOARD_MIN, Math.max(SIDE_MIN, restoreW)))
+      }
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -826,7 +858,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
 
   return (
     <div
-      className={`app${tabs.length === 0 ? ' no-side' : ''}${isFullScreen ? ' zoomed' : ''}`}
+      className={`app${tabs.length === 0 ? ' no-side' : ''}${isFullScreen ? ' zoomed' : ''}${tabs.length > 0 && folded !== 'none' && !isFullScreen ? ` folded-${folded}` : ''}`}
       style={{ '--side-w': `${sideWidth}px` } as React.CSSProperties}
     >
       <div className="main">
@@ -1170,7 +1202,26 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
 
       {tabs.length > 0 && (
         <>
-          <div className="grip" onPointerDown={startGrip} />
+          {folded === 'none' ? (
+            <div className="grip" onPointerDown={startGrip} />
+          ) : (
+            <div
+              className={`grip rail rail-${folded}`}
+              role="button"
+              tabIndex={0}
+              aria-label={folded === 'side' ? 'Open the chats again' : 'Open the board again'}
+              title={folded === 'side' ? 'Pull left, or click, to bring the chats back' : 'Pull right, or click, to bring the board back'}
+              onPointerDown={startGrip}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  setFolded('none')
+                }
+              }}
+            >
+              <span className="rail-tab">{folded === 'side' ? `◂ Chats · ${tabs.length}` : 'Board ▸'}</span>
+            </div>
+          )}
           <aside className="side">
             <div className="layout-root">{layout && renderRoot(layout)}</div>
           </aside>

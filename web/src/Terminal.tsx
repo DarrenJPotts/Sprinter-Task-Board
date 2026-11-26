@@ -123,6 +123,8 @@ export function Terminal({ termKey, isDark, isBooting = false, onExit }: { termK
     const resize = new ResizeObserver(() => {
       clearTimeout(settle)
       settle = setTimeout(() => {
+        // A folded-away panel has no size; fitting to it would shrink the chat to a sliver of a terminal.
+        if (!host.current?.offsetWidth || !host.current.offsetHeight) return
         fit.fit()
         const size = `${term.cols}x${term.rows}`
         if (size === sent) return
