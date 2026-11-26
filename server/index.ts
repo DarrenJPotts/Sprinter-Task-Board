@@ -34,6 +34,7 @@ import {
   worktreeKeys,
 } from './terminals.js'
 import { hasTranscript, sessionActiveMs, sessionTasks, sessionUsage } from './usage.js'
+import { clearAnswer, harvest, messageFor, refinementView, sendGroup, setAnswer } from './refinement.js'
 
 const REFRESH_MS = 5 * 60_000
 
@@ -276,6 +277,53 @@ app.post('/api/terminals/:key', async (req, res) => {
     res.json(snapshot(p))
   } catch (caught) {
     logError(`${p.config.id}: terminal ${req.params.key}`, caught)
+    res.status(500).json({ message: message(caught) })
+  }
+})
+
+// The Refinement board: questions chats are waiting on plus harvested ones, the room's answers, and sending them back.
+app.get('/api/refinement', (req, res) => {
+  res.json(refinementView(projectOf(req)))
+})
+
+app.put('/api/refinement/answers/:qid', (req, res) => {
+  try {
+    res.json(setAnswer(projectOf(req), req.params.qid, req.body))
+  } catch (caught) {
+    res.status(400).json({ message: message(caught) })
+  }
+})
+
+app.delete('/api/refinement/answers/:qid', (req, res) => {
+  res.json(clearAnswer(projectOf(req), req.params.qid))
+})
+
+// Shows exactly what Send would type, and where, without sending it.
+app.get('/api/refinement/groups/:group/message', (req, res) => {
+  try {
+    const { group, text, count, missing } = messageFor(projectOf(req), req.params.group)
+    res.json({ group, text, count, missing })
+  } catch (caught) {
+    res.status(400).json({ message: message(caught) })
+  }
+})
+
+app.post('/api/refinement/groups/:group/send', async (req, res) => {
+  const p = projectOf(req)
+  try {
+    res.json(await sendGroup(p, req.params.group))
+  } catch (caught) {
+    logError(`${p.config.id}: refinement send ${req.params.group}`, caught)
+    res.status(400).json({ message: message(caught) })
+  }
+})
+
+app.post('/api/refinement/harvest', async (req, res) => {
+  const p = projectOf(req)
+  try {
+    await harvest(p)
+    res.json(refinementView(p))
+  } catch (caught) {
     res.status(500).json({ message: message(caught) })
   }
 })

@@ -8,6 +8,7 @@ import type { BgTask, BoardView, ChatTime, HeavyStatus, OpeningPhase, Pin, Prefs
 import { api, setProject } from './api'
 import { Card, Tag, itemRef } from './Card'
 import { PrBoard } from './PrBoard'
+import { Refinement } from './Refinement'
 import { DialogHost, ask } from './Dialog'
 import { useKeepOnScreen } from './onScreen'
 import { SetupGuide } from './SetupGuide'
@@ -136,6 +137,8 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [problem, setProblem] = useState<string>()
   const [view, setView] = useLocal<View>(`${ns}view`, 'board')
+  // The sprint details under the title fold away, leaving one line, for more board on a small screen or a projector.
+  const [isHeadOpen, setIsHeadOpen] = useLocal(`${ns}headOpen`, true)
   const [hidden, setHidden] = useLocal<string[]>(`${ns}hidden`, ['Done', 'Off-sprint'])
   const [sideWidth, setSideWidth] = useLocal(`${ns}sideWidth`, Math.min(640, Math.max(360, Math.round(window.innerWidth * 0.4))))
   const [layout, setLayout] = useLocal<LayoutNode | null>(`${ns}layout`, project === 'lcv' ? legacyLayout() : null)
@@ -455,7 +458,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
       ? snap.names[key]!
       : isChatKey(key)
       ? chatLabel(key)
-      : pinOf(key) ? `${pinOf(key)!.icon} ${pinOf(key)!.label}` : key.endsWith('-shell') ? `${key.replace(/-shell$/, '')} · shell` : key
+      : pinOf(key) ? `${pinOf(key)!.icon} ${pinOf(key)!.label}` : key === 'refine' ? '? Refinement write-back' : key.endsWith('-shell') ? `${key.replace(/-shell$/, '')} · shell` : key
 
   const dropOnPane = (event: React.DragEvent<HTMLDivElement>, pane: PaneNode) => {
     const key = event.dataTransfer.getData('text/hq-tab')
@@ -827,12 +830,26 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
       style={{ '--side-w': `${sideWidth}px` } as React.CSSProperties}
     >
       <div className="main">
-        <div className="page-head">
+        <div className={`page-head${isHeadOpen ? '' : ' folded'}`}>
           <div className="title-row">
             <ProjectSwitcher current={project} name={projectName} projects={snap?.projects ?? []} onSwitch={onSwitch} onNew={onNew} />
             <h1 className="page-title">{board.sprint.name}</h1>
+            {!isHeadOpen && (
+              <span className={`head-summary${isOver ? ' over' : ''}`}>
+                {hasDates ? `${daysLeft} days left · ${needs} of ${avail} h` : `${compact(today)} tokens today`}
+              </span>
+            )}
             <div className="spacer" />
             <div className="head-tools">
+              <button
+                className="tool"
+                aria-expanded={isHeadOpen}
+                aria-label={isHeadOpen ? 'Fold the sprint details away' : 'Show the sprint details'}
+                title={isHeadOpen ? 'Fold the sprint details away' : 'Show the sprint details'}
+                onClick={() => setIsHeadOpen(!isHeadOpen)}
+              >
+                {isHeadOpen ? '▴' : '▾'}
+              </button>
               <button className="tool" onClick={() => setIsTourOpen(true)} title="Walk through the page">
                 ? Tour
               </button>
@@ -840,6 +857,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
               {headIcons}
             </div>
           </div>
+          {isHeadOpen && (
           <div className="props">
             <div className="prop-name">📅 Dates</div>
             <div className="prop-value">
@@ -875,6 +893,8 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
               </>
             )}
           </div>
+          )}
+          {!isHeadOpen && (problem || snap?.error) && <p className="error head-problem">{problem ?? snap?.error}</p>}
         </div>
 
         <div className="views">
@@ -887,6 +907,13 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </button>
           <button className={`view${view === 'prs' ? ' on' : ''}`} onClick={() => setView('prs')} title="PRs: your pull requests by whose move it is">
             ⇄<span className="label">PRs</span> {prsOnYou > 0 && <span className="badge">{prsOnYou}</span>}
+          </button>
+          <button
+            className={`view${view === 'refine' ? ' on' : ''}`}
+            onClick={() => setView('refine')}
+            title="Refine: the questions chats are waiting on, and the open ones in specs, answered together and sent back"
+          >
+            ?<span className="label">Refine</span>
           </button>
           </div>
           <span className="divider" />
@@ -1000,7 +1027,9 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
         </div>
 
         <div className="board">
-          {view === 'prs' ? (
+          {view === 'refine' ? (
+            <Refinement refOf={refOf} onOpenTab={key => openTab(key)} />
+          ) : view === 'prs' ? (
             <PrBoard
               prs={myPrs}
               stories={byId}
@@ -1124,7 +1153,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
               />
             </PopHost>
           )}
-          {view !== 'plan' && (
+          {view !== 'plan' && view !== 'refine' && (
             <button
               className={`fab${snap?.isRefreshing ? ' busy' : ''}`}
               onClick={() => void run(api.refresh())}

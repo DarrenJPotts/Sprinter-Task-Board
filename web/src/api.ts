@@ -1,4 +1,4 @@
-import type { ChatPage, HealthCheck, LogEntry, NewProject, Prefs, ProjectSummary, Settings, Snapshot } from '../../shared/types'
+import type { ChatPage, HealthCheck, LogEntry, NewProject, Prefs, ProjectSummary, RefineAnswer, RefineGroup, RefineView, Settings, Snapshot } from '../../shared/types'
 
 // The project every call is about; the page sets it once it knows which one is open.
 let currentProject = ''
@@ -86,6 +86,14 @@ export const api = {
   setActiveProject: (id: string) => call<{ active: string }>('/api/projects/active', { method: 'PUT', body: JSON.stringify({ id }) }),
   serverLog: () => call<LogEntry[]>('/api/log'),
   clearServerLog: () => call<LogEntry[]>('/api/log', { method: 'DELETE' }),
+  refinement: () => call<RefineView>('/api/refinement'),
+  answer: (qid: string, answer: Pick<RefineAnswer, 'verdict' | 'text' | 'deferTo' | 'decidedBy'>) =>
+    call<RefineView>(`/api/refinement/answers/${encodeURIComponent(qid)}`, { method: 'PUT', body: JSON.stringify(answer) }),
+  clearAnswer: (qid: string) => call<RefineView>(`/api/refinement/answers/${encodeURIComponent(qid)}`, { method: 'DELETE' }),
+  refineMessage: (group: string) =>
+    call<{ group: RefineGroup; text: string; count: number; missing: string[] }>(`/api/refinement/groups/${encodeURIComponent(group)}/message`),
+  sendAnswers: (group: string) => call<RefineView>(`/api/refinement/groups/${encodeURIComponent(group)}/send`, { method: 'POST' }),
+  harvest: () => call<RefineView>('/api/refinement/harvest', { method: 'POST' }),
   settings: () => call<Settings>('/api/settings'),
   saveSettings: (settings: Settings) => call<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(settings) }),
 }

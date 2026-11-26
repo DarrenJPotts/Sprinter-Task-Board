@@ -203,7 +203,7 @@ export type Pin = {
 }
 
 /** The ways the board can be shown. */
-export type BoardView = 'board' | 'plan' | 'prs'
+export type BoardView = 'board' | 'plan' | 'prs' | 'refine'
 
 /** The machine-wide lock heavy check runs take turns on: the first in the queue holds it. */
 export type HeavyStatus = {
@@ -338,4 +338,69 @@ export type ChatPage = {
   isCut: boolean
   /** False when the chat has no conversation saved yet. */
   hasTranscript: boolean
+}
+
+/** How the room settled one refinement question. */
+export type RefineVerdict = 'agree' | 'answer' | 'defer' | 'drop'
+
+/** One open question or undecided decision on the Refinement board. */
+export type RefineQuestion = {
+  qid: string
+  /** Questions answered together and sent in one message: a session's table, or a story's harvested rows. */
+  group: string
+  story: number | null
+  storyTitle: string
+  /** The row's own id in its table (D1, D-3, C-1…), used verbatim in the reply. */
+  ref: string
+  kind: 'decision' | 'question' | 'assumption'
+  question: string
+  class: string
+  proposed: string
+  owner: string
+  ownerBasis: string
+  /** Where it came from, for the reader: "waiting in 53892's chat", or a spec file and line. */
+  source: string
+  origin: 'session' | 'spec' | 'item'
+  url?: string
+}
+
+export type RefineAnswer = {
+  verdict: RefineVerdict
+  /** The answer (answer), a note (agree, drop) or what the owner needs to answer (defer). */
+  text: string
+  /** Who owes the answer, for a deferral. */
+  deferTo: string
+  /** Who made the call, so the spec can record "decided by <name>". */
+  decidedBy: string
+  at: string
+}
+
+/** A group's answers on their way: to a session that is waiting, or to a story's write-back. */
+export type RefineGroup = {
+  group: string
+  story: number | null
+  storyTitle: string
+  origin: 'session' | 'harvest'
+  /** The terminal the answers go to. */
+  target: string
+  /** What sending does: type into a running chat, reopen the conversation with it, or start a new chat. */
+  how: 'type' | 'resume' | 'start'
+  /** Why it cannot be sent right now, if it cannot. */
+  blocked?: string
+}
+
+export type RefineSent = { group: string; story: number | null; target: string; at: string; text: string; count: number }
+
+export type RefineView = {
+  questions: RefineQuestion[]
+  groups: RefineGroup[]
+  answers: Record<string, RefineAnswer>
+  sent: RefineSent[]
+  harvest: {
+    /** False when the repo carries no harvest script. */
+    isAvailable: boolean
+    harvestedAt?: string
+    isHarvesting: boolean
+    error?: string
+  }
 }
