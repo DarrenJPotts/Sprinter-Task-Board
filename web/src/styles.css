@@ -905,5 +905,5 @@ html, body { overflow: hidden; }
 .checks-fold:has(.bad) summary { background: var(--c-red); }
 .checks-fold[open] summary { margin-bottom: 10px; }
 
-/* Pin icons in colour, from the system's emoji font, whatever the button's own font and weight. */
-.pin-icon { font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-weight: 400; line-height: 1; }
+/* Pin icons as black symbols at normal weight: the bold of a round button smudges a detailed glyph like 🗂 into a blob. */
+.pin .pin-icon { font-family: 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', sans-serif; font-weight: 400; line-height: 1; }
