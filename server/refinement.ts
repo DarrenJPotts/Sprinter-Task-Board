@@ -9,17 +9,17 @@ import { isTicketKey, listTerminals, openTerminal, sendLine } from './terminals.
 import { locate } from './usage.js'
 
 /**
- * The Refinement board: every question a Claude session is waiting on (the Decision pass table at the end
- * of its last message) plus, when the repo has the harvest script, the open questions in specs and on the
- * tracker. The room answers them here; each group's answers then go back as one message to the session
- * that asked, or to a write-back chat for a story's harvested rows.
+ * The Refinement board, for your tickets only: every question a Claude session is waiting on (the Decision
+ * pass table at the end of its last message) plus, when the repo has the harvest script, the open questions in
+ * the specs and tracker items of the stories on your board. Each group's answers then go back as one message
+ * to the session that asked, or to the story's own chat for its harvested rows.
  */
 
 // The monorepo's harvester (AI-DLC repos with the refinement-qa team skill); it writes board.json.
 const HARVEST_SCRIPT = join('.claude', 'skills', 'local', 'refinement-qa', 'harvest.mjs')
 const harvestDir = (p: Project) => join(p.config.repoPath, '.aidlc', 'notes', 'refinement-qa')
-// A repo-root chat for write-backs of stories that are not on your board.
-export const REFINE_KEY = 'refine'
+// Your board holds the work items assigned to you, so it is what "my tickets" means here.
+const myStoryIds = (p: Project) => (p.saved.board?.stories ?? []).map(story => String(story.id))
 // A Decision pass table sits in the last message; this much of the transcript's end always holds it.
 const TAIL_BYTES = 800_000
 const SENT_KEPT = 50
@@ -252,6 +252,7 @@ export function refinementView(p: Project): RefineView {
     const waiting = waitingTable(sessionId)
     if (!waiting) continue
     const ticket = isTicketKey(key) ? key.replace(/-shell$/, '') : null
+    if (!ticket) continue
     const story = ticket ? stories.get(ticket) : undefined
     const group = `session:${key}`
     if (ticket) waitingStories.add(ticket)
@@ -279,15 +280,13 @@ export function refinementView(p: Project): RefineView {
   const byStory = new Map<string, Harvested[]>()
   for (const q of harvest.questions) {
     const id = String(q.story)
-    // A story whose chat is waiting on its own table answers there; its older harvested rows wait.
-    if (waitingStories.has(id)) continue
+    // Only your tickets; and a story whose chat is waiting on its own table answers there, so its older rows wait.
+    if (!stories.has(id) || waitingStories.has(id)) continue
     byStory.set(id, [...(byStory.get(id) ?? []), q])
   }
   for (const [id, list] of byStory) {
     const group = `story:${id}`
-    const onBoard = stories.has(id)
-    // A story on your board writes back in its own chat; any other story in the repo-root refine chat.
-    const route = onBoard || p.saved.sessions[id] ? routeOf(p, id, onBoard) : routeOf(p, REFINE_KEY, true)
+    const route = routeOf(p, id, true)
     groups.push({ group, story: Number(id), storyTitle: list[0]!.storyTitle ?? `Work item ${id}`, origin: 'harvest', ...route })
     for (const q of list) {
       questions.push({
@@ -427,8 +426,11 @@ export function harvest(p: Project): Promise<void> {
   if (running) return running
   const script = join(p.config.repoPath, HARVEST_SCRIPT)
   if (!existsSync(script)) return Promise.reject(new Error(`This repo has no harvester (${HARVEST_SCRIPT})`))
+  // Reading only your stories' specs is quicker, and leaves everyone else's rows in board.json as they were.
+  const mine = myStoryIds(p)
+  const args = mine.length ? [script, '--only', mine.join(',')] : [script]
   const work = new Promise<void>((resolve, reject) => {
-    execFile(nodeBinary(), [script], { cwd: p.config.repoPath, timeout: 5 * 60_000, maxBuffer: 16 << 20 }, (error, _stdout, stderr) => {
+    execFile(nodeBinary(), args, { cwd: p.config.repoPath, timeout: 5 * 60_000, maxBuffer: 16 << 20 }, (error, _stdout, stderr) => {
       if (error) {
         const why = stderr.trim().split('\n').filter(Boolean).pop() ?? error.message
         harvestErrors.set(p.config.id, why)

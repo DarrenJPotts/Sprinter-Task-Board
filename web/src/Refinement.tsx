@@ -33,8 +33,8 @@ type Props = {
 }
 
 /**
- * Refinement: every question a chat is waiting on (its Decision pass table) and every open question the
- * harvester found in specs and on the board, grouped by story. The room answers each row; Send puts a
+ * Refinement, for your tickets only: every question a ticket chat is waiting on (its Decision pass table) and
+ * every open question the harvester found in your stories' specs and tracker items, grouped by story. The room answers each row; Send puts a
  * group's answers back as one message to the chat that asked.
  */
 export function Refinement({ refOf, onOpenTab }: Props) {
@@ -205,8 +205,8 @@ export function Refinement({ refOf, onOpenTab }: Props) {
           onClick={() => void refresh()}
           title={
             harvest?.isAvailable
-              ? 'Pull new questions: every spec in Spec Review and every story in Ready for Spec or being refined, plus the chats'
-              : 'Read the chats again (this repo has no harvester for specs and the board)'
+              ? 'Pull new questions on your tickets: their specs in Spec Review and their items in Ready for Spec or being refined, plus your ticket chats'
+              : 'Read your ticket chats again (this repo has no harvester for specs and the board)'
           }
         >
           {harvest?.isHarvesting || busy === 'refresh' ? 'Refreshing…' : '⟳ Refresh'}
@@ -248,8 +248,8 @@ export function Refinement({ refOf, onOpenTab }: Props) {
           <strong>{questions.length ? 'Nothing matches this filter.' : 'No questions waiting.'}</strong>
           {!questions.length && (
             <p>
-              A chat shows up here when it ends on a Decision pass table and waits for answers.
-              {harvest?.isAvailable ? ' Refresh adds the open questions in specs and on the board.' : ''}
+              Only your tickets show here. A ticket chat shows up when it ends on a Decision pass table and waits for answers.
+              {harvest?.isAvailable ? " Refresh adds the open questions in your stories' specs and tracker items." : ''}
             </p>
           )}
         </div>

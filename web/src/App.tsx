@@ -960,7 +960,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           <button
             className={`view${view === 'refine' ? ' on' : ''}`}
             onClick={() => setView('refine')}
-            title="Refine: the questions chats are waiting on, and the open ones in specs, answered together and sent back"
+            title="Refine: the questions on your tickets, from their chats and specs, answered together and sent back"
           >
             ?<span className="label">Refine</span>
           </button>
