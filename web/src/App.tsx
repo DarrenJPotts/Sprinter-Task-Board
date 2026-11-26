@@ -26,6 +26,11 @@ import { billed, compact, usageTitle } from './tokens'
 
 // The pin the Reviews panel drives; Setup can change its prompt and mode.
 const REVIEWER = 'reviewer'
+// Some symbols (🗂 🛰 ⏱) draw as flat black text glyphs unless asked for their emoji form (U+FE0F); a pin's icon
+// typed or pasted without it would otherwise show as a dark blob on its button.
+const asEmoji = (icon: string) =>
+  [...icon].length === 1 && /\p{Extended_Pictographic}/u.test(icon) ? `${icon}️` : icon
+
 // The board and the chats each resist at their narrowest; pulled this much further they fold away to a rail.
 const GRIP_W = 10
 const SIDE_MIN = 320
@@ -837,12 +842,12 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
         {terminal?.isAlive && <span className={`dot ${terminal.state}`} title={DOT_TITLE[terminal.state]} />}
         {isFloating ? (
           <>
-            {pin.icon || '📌'}
+            <span className="pin-icon">{asEmoji(pin.icon || '📌')}</span>
             <span className="fab-label">{pin.label}</span>
           </>
         ) : (
           <>
-            {pin.icon}
+            {pin.icon && <span className="pin-icon">{asEmoji(pin.icon)}</span>}
             <span className={pin.icon ? 'label' : 'pin-name'}>{pin.label}</span>
           </>
         )}

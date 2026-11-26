@@ -904,3 +904,6 @@ html, body { overflow: hidden; }
 .checks-fold summary { cursor: pointer; font-weight: 700; padding: 8px 12px; border: var(--b) solid var(--edge); border-radius: var(--radius); background: var(--c-green); color: #000; }
 .checks-fold:has(.bad) summary { background: var(--c-red); }
 .checks-fold[open] summary { margin-bottom: 10px; }
+
+/* Pin icons in colour, from the system's emoji font, whatever the button's own font and weight. */
+.pin-icon { font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-weight: 400; line-height: 1; }
