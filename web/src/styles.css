@@ -833,6 +833,7 @@ html, body { overflow: hidden; }
 .refine-q-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85em; }
 .refine-ref { font-family: var(--mono); font-weight: 700; background: var(--c-yellow); color: #000; border: var(--b) solid #000; border-radius: 4px; padding: 0 6px; }
 .refine-kind { text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--ink-2); }
+.refine-new { text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; font-size: 0.85em; background: var(--c-green); color: #000; border: var(--b) solid #000; border-radius: 4px; padding: 0 6px; }
 .refine-owner { margin-left: auto; color: var(--ink-2); }
 .refine-owner b { color: var(--ink); }
 .refine-question { font-weight: 700; font-size: 1.08em; line-height: 1.35; overflow-wrap: anywhere; }

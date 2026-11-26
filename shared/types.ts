@@ -362,6 +362,8 @@ export type RefineQuestion = {
   source: string
   origin: 'session' | 'spec' | 'item'
   url?: string
+  /** First found by the latest refresh. */
+  isNew?: boolean
 }
 
 export type RefineAnswer = {
@@ -400,6 +402,8 @@ export type RefineView = {
     /** False when the repo carries no harvest script. */
     isAvailable: boolean
     harvestedAt?: string
+    /** What the latest refresh changed; absent after the first harvest, when everything was new. */
+    lastMerge?: { added: number; refreshed: number; closed: number }
     isHarvesting: boolean
     error?: string
   }

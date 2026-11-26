@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { RefineAnswer, RefineGroup, RefineQuestion, RefineVerdict, RefineView } from '../../shared/types'
 import { api } from './api'
@@ -6,6 +6,8 @@ import { Tag } from './Card'
 
 // While the view is open it reads the board again this often: a chat that reaches its Decision pass shows up by itself.
 const POLL_MS = 5000
+// Opening the view refreshes the specs and the board when the last refresh is older than this.
+const STALE_MS = 30 * 60_000
 
 const KIND: Record<RefineQuestion['kind'], string> = { decision: 'Decision', question: 'Open question', assumption: 'Assumption' }
 const VERDICT: Record<RefineVerdict, string> = { agree: 'Agree', answer: 'Our answer', defer: 'Defer', drop: 'Drop' }
@@ -70,6 +72,21 @@ export function Refinement({ refOf, onOpenTab }: Props) {
     const timer = setInterval(() => void load(api.refinement()), POLL_MS)
     return () => clearInterval(timer)
   }, [])
+
+  // Chats are read on every poll; the specs and the board only on a refresh, which reads the tracker and spec branches.
+  const refresh = async () => {
+    setBusy('refresh')
+    await load(view?.harvest.isAvailable ? api.harvest() : api.refinement())
+    setBusy(undefined)
+  }
+  const hasAutoRefreshed = useRef(false)
+  useEffect(() => {
+    const harvest = view?.harvest
+    if (!harvest || hasAutoRefreshed.current) return
+    hasAutoRefreshed.current = true
+    const age = harvest.harvestedAt ? Date.now() - new Date(harvest.harvestedAt).getTime() : Infinity
+    if (harvest.isAvailable && !harvest.isHarvesting && age > STALE_MS) void refresh()
+  }, [view])
 
   const questions = view?.questions ?? []
   const answers = view?.answers ?? {}
@@ -176,21 +193,24 @@ export function Refinement({ refOf, onOpenTab }: Props) {
           <span><b>{counts.dropped}</b> dropped</span>
         </div>
         <div className="spacer" />
-        {harvest?.isAvailable && (
-          <button
-            className="tool"
-            disabled={harvest.isHarvesting || busy === 'harvest'}
-            onClick={async () => {
-              setBusy('harvest')
-              await load(api.harvest())
-              setBusy(undefined)
-            }}
-            title="Read every spec in Spec Review and every story in Ready for Spec or being refined, for questions still open"
-          >
-            {harvest.isHarvesting || busy === 'harvest' ? 'Harvesting…' : '⤓ Harvest specs and board'}
-          </button>
+        {harvest?.harvestedAt && (
+          <span className="count">
+            refreshed {when(harvest.harvestedAt)}
+            {harvest.lastMerge && ` · ${harvest.lastMerge.added} new · ${harvest.lastMerge.closed} closed`}
+          </span>
         )}
-        {harvest?.harvestedAt && <span className="count">harvested {when(harvest.harvestedAt)}</span>}
+        <button
+          className="tool"
+          disabled={!view || harvest?.isHarvesting || busy === 'refresh'}
+          onClick={() => void refresh()}
+          title={
+            harvest?.isAvailable
+              ? 'Pull new questions: every spec in Spec Review and every story in Ready for Spec or being refined, plus the chats'
+              : 'Read the chats again (this repo has no harvester for specs and the board)'
+          }
+        >
+          {harvest?.isHarvesting || busy === 'refresh' ? 'Refreshing…' : '⟳ Refresh'}
+        </button>
         <button className={`tool${isLarge ? ' primary' : ''}`} aria-pressed={isLarge} onClick={toggleLarge} title="Bigger text, for a projector">
           Aa<span className="label"> Large text</span>
         </button>
@@ -229,7 +249,7 @@ export function Refinement({ refOf, onOpenTab }: Props) {
           {!questions.length && (
             <p>
               A chat shows up here when it ends on a Decision pass table and waits for answers.
-              {harvest?.isAvailable ? ' Harvest adds the open questions in specs and on the board.' : ''}
+              {harvest?.isAvailable ? ' Refresh adds the open questions in specs and on the board.' : ''}
             </p>
           )}
         </div>
@@ -342,6 +362,7 @@ function QuestionCard(props: {
       <div className="refine-q-top">
         <span className="refine-ref">{q.ref}</span>
         <span className="refine-kind">{KIND[q.kind]}</span>
+        {q.isNew && <span className="refine-new">New</span>}
         {q.class && <Tag color="gray">{q.class}</Tag>}
         <span className="refine-owner" title={q.ownerBasis}>
           Owner <b>{q.owner}</b>

@@ -198,14 +198,22 @@ type Harvested = {
   source?: string
   origin?: 'spec' | 'item'
   active?: boolean
+  firstSeen?: string
 }
 
-function readHarvest(p: Project): { questions: Harvested[]; harvestedAt?: string } {
+type HarvestBoard = {
+  questions: Harvested[]
+  harvestedAt?: string
+  previousHarvestedAt?: string | null
+  lastMerge?: { added: number; refreshed: number; closed: number }
+}
+
+function readHarvest(p: Project): HarvestBoard {
   const file = join(harvestDir(p), 'board.json')
   if (!existsSync(file)) return { questions: [] }
   try {
-    const board = JSON.parse(readFileSync(file, 'utf8')) as { harvestedAt?: string; questions?: Record<string, Harvested> }
-    return { questions: Object.values(board.questions ?? {}).filter(q => q.active !== false), harvestedAt: board.harvestedAt }
+    const board = JSON.parse(readFileSync(file, 'utf8')) as Omit<HarvestBoard, 'questions'> & { questions?: Record<string, Harvested> }
+    return { ...board, questions: Object.values(board.questions ?? {}).filter(q => q.active !== false) }
   } catch (caught) {
     logError(`${p.config.id}: refinement board.json`, caught)
     return { questions: [] }
@@ -297,6 +305,8 @@ export function refinementView(p: Project): RefineView {
         source: q.source ?? '',
         origin: q.origin ?? 'item',
         url: q.storyUrl?.startsWith('https://') ? q.storyUrl : undefined,
+        // Added by the latest refresh; on the very first harvest every row is new, so none is marked.
+        isNew: Boolean(harvest.previousHarvestedAt && q.firstSeen && q.firstSeen === harvest.harvestedAt),
       })
     }
   }
@@ -309,6 +319,7 @@ export function refinementView(p: Project): RefineView {
     harvest: {
       isAvailable: existsSync(join(p.config.repoPath, HARVEST_SCRIPT)),
       harvestedAt: harvest.harvestedAt,
+      lastMerge: harvest.previousHarvestedAt ? harvest.lastMerge : undefined,
       isHarvesting: harvesting.has(p.config.id),
       error: harvestErrors.get(p.config.id),
     },
