@@ -32,7 +32,7 @@ export function Tasks(props: {
   return (
     <div className="popover tasks">
       <div className="modal-head">
-        <h3>Background tasks</h3>
+        <h3>Background jobs</h3>
         <button className="tool" onClick={props.onClose}>
           ✕
         </button>
@@ -101,7 +101,7 @@ export function PaneTasks({ tasks, onShowOutput, isInline }: { tasks: BgTask[]; 
         onClick={() => setIsOpen(!isOpen)}
         title="Background shell commands and agents this chat started"
       >
-        🧵 Tasks
+        🧵 Jobs
         <span className="badge">{running ? `${running} running` : tasks.length}</span>
       </button>
     </div>

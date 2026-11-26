@@ -12,7 +12,7 @@ import { Refinement } from './Refinement'
 import { DialogHost, ask } from './Dialog'
 import { useKeepOnScreen } from './onScreen'
 import { SetupGuide } from './SetupGuide'
-import { AddPin, DebugLog, Inbox, NewProjectForm, Reviews, Setup, inboxItems, useSetupProblems } from './Panels'
+import { AddPin, DebugLog, Inbox, NewProjectForm, Setup, inboxItems, useSetupProblems } from './Panels'
 import { activate, addTabs, allTabs, closeTab as closeIn, emptyPane, moveTab, openTab as openIn, panes, setRatio, zoneAt } from './layout'
 import type { LayoutNode, PaneNode, SplitNode, Zone } from './layout'
 import { ChatView } from './ChatView'
@@ -171,7 +171,6 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
   const [isInboxOpen, setIsInboxOpen] = popover('inbox')
   const [isSetupOpen, setIsSetupOpen] = useState(false)
   const [isAddPinOpen, setIsAddPinOpen] = popover('pin')
-  const [isReviewsOpen, setIsReviewsOpen] = popover('reviews')
   const [isTimeOpen, setIsTimeOpen] = popover('time')
   const [isTourOpen, setIsTourOpen] = useState(false)
   const [isTasksOpen, setIsTasksOpen] = popover('tasks')
@@ -740,7 +739,8 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           <>
             <div className="ended-bar">
               <span>Not running · its last screen, saved</span>
-              {(resumable.has(current) || current.endsWith('-shell')) && (
+              {/* A ticket's own header carries Resume; only pins, chats and shells need it here. */}
+              {((resumable.has(current) && !/^\d+$/.test(current)) || current.endsWith('-shell')) && (
                 <button className="tool primary" onClick={() => resume(current)}>
                   ⟳ {current.endsWith('-shell') ? 'Reopen shell' : 'Resume chat'}
                 </button>
@@ -750,7 +750,9 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </>
         ) : (
           <div className="term-empty">
-            {current && resumable.has(current) ? (
+            {current && resumable.has(current) && /^\d+$/.test(current) ? (
+              'Not running. Resume it from the ticket above.'
+            ) : current && resumable.has(current) ? (
               <button className="tool primary" onClick={() => resume(current)}>
                 ⟳ Resume chat
               </button>
@@ -914,10 +916,13 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
             <div className="prop-value" title="Cache reads not counted.">
               {compact(today)} today · {compact(total)} across all ticket sessions
             </div>
-            <div className="prop-name">🏋️ Heavy runs</div>
-            <HeavyRuns heavy={snap?.heavy} />
-            <div className="prop-name">🧭 Workflow</div>
-            <div className="prop-value">{rules.workflow === 'aidlc' ? 'AI-DLC stage commands' : 'Plain: one command per card'}</div>
+            {/* Heavy runs only while one is queued; the workflow is a setting, shown in ⚙ Setup. */}
+            {(snap?.heavy?.queue.length ?? 0) > 0 && (
+              <>
+                <div className="prop-name">🏋️ Heavy runs</div>
+                <HeavyRuns heavy={snap?.heavy} />
+              </>
+            )}
             {(problem || snap?.error) && (
               <>
                 <div className="prop-name">⚠️ Status</div>
@@ -937,8 +942,13 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           <button className={`view${view === 'plan' ? ' on' : ''}`} onClick={() => setView('plan')} title="Plan: cards by when">
             ☰<span className="label">Plan</span>
           </button>
-          <button className={`view${view === 'prs' ? ' on' : ''}`} onClick={() => setView('prs')} title="PRs: your pull requests by whose move it is">
+          <button
+            className={`view${view === 'prs' ? ' on' : ''}`}
+            onClick={() => setView('prs')}
+            title={`PRs: your pull requests by whose move it is, and other people's waiting on a review${reviewsWaiting ? ` (${reviewsWaiting} waiting)` : ''}`}
+          >
             ⇄<span className="label">PRs</span> {prsOnYou > 0 && <span className="badge">{prsOnYou}</span>}
+            {reviewsWaiting > 0 && <span className="badge muted">{reviewsWaiting}</span>}
           </button>
           <button
             className={`view${view === 'refine' ? ' on' : ''}`}
@@ -950,31 +960,6 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </div>
           <span className="divider" />
           <div data-group="tools" className="bar-group">
-          <PopHost
-            isOpen={isReviewsOpen}
-            onClose={() => setIsReviewsOpen(false)}
-            button={
-              <button className="tool" onClick={() => setIsReviewsOpen(!isReviewsOpen)} title="Other people's PRs waiting on a review">
-                🔎<span className="label">Reviews</span> {reviewsWaiting > 0 && <span className="badge">{reviewsWaiting}</span>}
-              </button>
-            }
-          >
-            {(
-              <Reviews
-                reviews={snap?.reviews ?? []}
-                isReviewerUp={terminalOf.get(REVIEWER)?.isAlive === true}
-                onStartReviewer={() => {
-                  open(REVIEWER, api.openPin(REVIEWER))
-                  openTab(REVIEWER)
-                }}
-                onSend={text => {
-                  void run(api.sendLine(REVIEWER, text))
-                  openTab(REVIEWER)
-                }}
-                onClose={() => setIsReviewsOpen(false)}
-              />
-            )}
-          </PopHost>
           <PopHost
             isOpen={isInboxOpen}
             onClose={() => setIsInboxOpen(false)}
@@ -990,8 +975,8 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
             isOpen={isTasksOpen}
             onClose={() => setIsTasksOpen(false)}
             button={
-              <button className="tool" onClick={() => setIsTasksOpen(!isTasksOpen)} title="Background shell commands and agents your chats started">
-                🧵<span className="label">Tasks</span> {runningTasks > 0 && <span className="badge">{runningTasks}</span>}
+              <button className="tool" onClick={() => setIsTasksOpen(!isTasksOpen)} title="Jobs: background shell commands and agents your chats started (not Azure DevOps tasks)">
+                🧵<span className="label">Jobs</span> {runningTasks > 0 && <span className="badge">{runningTasks}</span>}
               </button>
             }
           >
@@ -1039,7 +1024,7 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
           </div>
           <span className="divider" />
           <div data-group="pins" className="bar-group">
-          {pins.filter(pin => !pin.view).map(pin => pinButton(pin))}
+          {pins.filter(pin => !pin.view && pin.key !== REVIEWER).map(pin => pinButton(pin))}
           <PopHost
             isOpen={isAddPinOpen}
             onClose={() => setIsAddPinOpen(false)}
@@ -1076,6 +1061,10 @@ function ProjectApp({ project, onSwitch, onNew }: { project: string; onSwitch: (
                 // A Reviewer that is not running drafts every waiting review on its first tick, this one included.
                 if (terminalOf.get(REVIEWER)?.isAlive) void run(api.sendLine(REVIEWER, `Draft a review of PR ${id} now, following your brief.`))
                 else open(REVIEWER, api.openPin(REVIEWER))
+                openTab(REVIEWER)
+              }}
+              onPostReview={id => {
+                void run(api.sendLine(REVIEWER, id === 'all' ? 'post all' : `post ${id}`))
                 openTab(REVIEWER)
               }}
             />
@@ -1271,6 +1260,11 @@ function TicketHead(props: {
     <button className="tool" onClick={props.onStop}>
       ■ Stop{showCompact ? '' : ' terminal'}
     </button>
+  ) : props.canResume ? (
+    // A ticket with a conversation picks up where it stopped; sending its next command is the second choice, under ⋯.
+    <button className="tool primary" onClick={props.onResume} title="Reopen the conversation where it stopped, sending nothing">
+      ⟳ Resume{showCompact ? '' : ' chat'}
+    </button>
   ) : (
     <button className="tool primary" onClick={() => props.onStart(command)} title={`Start Claude: ${command}`}>
       ▶ {showCompact ? '' : 'Claude: '}
@@ -1280,7 +1274,12 @@ function TicketHead(props: {
   const more = (
     <TicketMenu
       items={[
-        !isLive && props.canResume && { label: '⟳ Resume chat', title: 'Reopen the conversation without sending anything', onClick: props.onResume },
+        !isLive &&
+          props.canResume && {
+            label: `▶ Send ${command}`,
+            title: 'Reopen the conversation with this command as its next turn',
+            onClick: () => props.onStart(command),
+          },
         { label: '⌨ Shell', title: "A plain terminal in this ticket's worktree", onClick: props.onShell },
         sync && { label: '⟲ Sync stage tasks', title: sync, onClick: () => props.onStart(sync) },
         props.hasWorktree && { label: '🧹 Remove worktree', title: 'Its terminals stop', onClick: props.onRemove },

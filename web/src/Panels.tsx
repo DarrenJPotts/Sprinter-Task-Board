@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { isReviewWaiting, reviewThreads } from '../../shared/model'
-import type { HealthCheck, LogEntry, NewProject, Pin, ProjectSummary, ReviewPr, Settings, Story, TerminalInfo, WorkflowChoice } from '../../shared/types'
+import { reviewThreads } from '../../shared/model'
+import type { HealthCheck, LogEntry, NewProject, Pin, ProjectSummary, Settings, Story, TerminalInfo, WorkflowChoice } from '../../shared/types'
 import { api, clearPageErrors, onPageError, pageErrors } from './api'
 import { useKeepOnScreen } from './onScreen'
 import { ask } from './Dialog'
@@ -99,19 +99,30 @@ export function Setup({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        <ul className="checks">
-          {checks === null && <li className="count">Checking…</li>}
-          {checks?.map(check => (
-            <li key={check.name} className={check.isOk ? 'ok' : 'bad'}>
-              <span className="mark">{check.isOk ? '✓' : '!'}</span>
-              <div>
-                <strong>{check.name}</strong>
-                <div className="count">{check.detail}</div>
-                {!check.isOk && check.fix && <code>{check.fix}</code>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        {checks === null ? (
+          <p className="count">Checking…</p>
+        ) : (
+          // All passing folds to one line; a failing check opens the list, so its fix is in view.
+          <details className="checks-fold" open={checks.some(check => !check.isOk)}>
+            <summary>
+              {checks.every(check => check.isOk)
+                ? `✓ All ${checks.length} checks pass`
+                : `! ${checks.filter(check => !check.isOk).length} of ${checks.length} checks need you`}
+            </summary>
+            <ul className="checks">
+              {checks.map(check => (
+                <li key={check.name} className={check.isOk ? 'ok' : 'bad'}>
+                  <span className="mark">{check.isOk ? '✓' : '!'}</span>
+                  <div>
+                    <strong>{check.name}</strong>
+                    <div className="count">{check.detail}</div>
+                    {!check.isOk && check.fix && <code>{check.fix}</code>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
 
         {settings && (
           <form
@@ -303,101 +314,6 @@ function PinEditor({ pins, onChange }: { pins: Pin[]; onChange: (pins: Pin[]) =>
       >
         + Add pin
       </button>
-    </div>
-  )
-}
-
-const daysOld = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000))
-
-/**
- * The review queue: other people's active PRs, from ADO. Each action is a line typed
- * into the Reviewer terminal, which follows your reviewer brief; it never posts unasked.
- */
-export function Reviews(props: {
-  reviews: ReviewPr[]
-  isReviewerUp: boolean
-  onStartReviewer: () => void
-  onSend: (text: string) => void
-  onClose: () => void
-}) {
-  const { reviews, isReviewerUp } = props
-  const waiting = reviews.filter(isReviewWaiting)
-
-  return (
-    <div className="popover reviews">
-      <div className="modal-head">
-        <h3>Reviews · {waiting.length} waiting</h3>
-        {isReviewerUp ? (
-          <>
-            <button className="tool" onClick={() => props.onSend('Run a review tick now, following your brief.')}>
-              ▶ Run tick
-            </button>
-            <button
-              className="tool"
-              onClick={async () =>
-                (await ask({
-                  title: 'Post every waiting review?',
-                  body: 'Each drafted review goes up on its PR, where its author and the other reviewers see it.',
-                  confirm: 'Post all',
-                })) && props.onSend('post all')
-              }
-            >
-              Post all
-            </button>
-          </>
-        ) : (
-          <button className="tool primary" onClick={props.onStartReviewer}>
-            ▶ Start reviewer
-          </button>
-        )}
-        <button className="tool" onClick={props.onClose}>
-          ✕
-        </button>
-      </div>
-      {!isReviewerUp && (
-        <p className="count">The Reviewer isn't running. Starting it runs its first tick over every PR below.</p>
-      )}
-      {reviews.length === 0 && <p className="count">No open PRs from anyone else.</p>}
-      {reviews.map(pr => (
-        <div key={pr.id} className="review-row">
-          <div className="review-main">
-            <a href={pr.url} target="_blank" rel="noreferrer">
-              <strong>PR {pr.id}</strong>
-            </a>{' '}
-            {pr.title}
-            <div className="review-meta">
-              <span className="count">
-                {pr.author} · {daysOld(pr.createdAt)}d
-              </span>
-              {pr.isDraft && <span className="tag gray">draft</span>}
-              {pr.approvals > 0 && <span className="tag green">✓ {pr.approvals} approved</span>}
-              {pr.changesAsked > 0 && <span className="tag red">changes asked</span>}
-            </div>
-          </div>
-          <div className="review-actions">
-            <button
-              className="tool"
-              disabled={!isReviewerUp}
-              onClick={() => props.onSend(`Draft a review of PR ${pr.id} now, following your brief.`)}
-            >
-              Draft
-            </button>
-            <button
-              className="tool"
-              disabled={!isReviewerUp}
-              onClick={async () =>
-                (await ask({
-                  title: `Post the review of PR ${pr.id}?`,
-                  body: 'The drafted review goes up on the PR, where its author and the other reviewers see it.',
-                  confirm: 'Post review',
-                })) && props.onSend(`post ${pr.id}`)
-              }
-            >
-              Post
-            </button>
-          </div>
-        </div>
-      ))}
     </div>
   )
 }

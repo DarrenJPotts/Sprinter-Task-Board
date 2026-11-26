@@ -5,6 +5,7 @@ import type { PillColor, PrLane } from '../../shared/model'
 import type { Rules } from '../../shared/workflow'
 import type { Checks, MyPr, PlanHint, ReviewPr, Story } from '../../shared/types'
 import { Tag } from './Card'
+import { ask } from './Dialog'
 
 // Done keeps two weeks of completed PRs; the latest few are enough to see what just landed.
 const DONE_SHOWN = 6
@@ -50,13 +51,15 @@ type Props = {
   isReviewerUp: boolean
   /** Has the Reviewer draft a review of one PR, starting it first when it is not running. */
   onDraftReview: (id: number) => void
+  /** Has the running Reviewer post its drafted review of one PR, or of every PR. */
+  onPostReview: (id: number | 'all') => void
 }
 
 /**
  * Other people's PRs by what they need from you (a first review, or nothing more: approved already), then your own
  * open PRs, your completed ones, and other people's that are not ready for review.
  */
-export function PrBoard({ prs, stories, rules, hints, isShown, onOpenStory, refOf, reviews, isReviewerUp, onDraftReview }: Props) {
+export function PrBoard({ prs, stories, rules, hints, isShown, onOpenStory, refOf, reviews, isReviewerUp, onDraftReview, onPostReview }: Props) {
   const now = Date.now()
   const [isAllDone, setIsAllDone] = useState(false)
 
@@ -67,7 +70,9 @@ export function PrBoard({ prs, stories, rules, hints, isShown, onOpenStory, refO
   const done = prs.filter(pr => pr.isCompleted).sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
   const doneShown = isAllDone ? done : done.slice(0, DONE_SHOWN)
 
-  const review = (pr: ReviewPr) => <ReviewCard key={pr.id} pr={pr} isReviewerUp={isReviewerUp} now={now} onDraftReview={onDraftReview} />
+  const review = (pr: ReviewPr) => (
+    <ReviewCard key={pr.id} pr={pr} isReviewerUp={isReviewerUp} now={now} onDraftReview={onDraftReview} onPostReview={onPostReview} />
+  )
   const mine = (pr: MyPr) => (
     <PrCard
       key={pr.id}
@@ -84,7 +89,30 @@ export function PrBoard({ prs, stories, rules, hints, isShown, onOpenStory, refO
 
   return (
     <>
-      <Lane name="Needs review" color="purple" count={needsReview.length} empty="Nothing waiting on a review." title="Other people's PRs nobody has approved yet">
+      <Lane
+        name="Needs review"
+        color="purple"
+        count={needsReview.length}
+        empty="Nothing waiting on a review."
+        title="Other people's PRs nobody has approved yet"
+        action={
+          isReviewerUp && needsReview.length > 0 ? (
+            <button
+              className="tool"
+              title="Post every review the Reviewer has drafted"
+              onClick={async () =>
+                (await ask({
+                  title: 'Post every drafted review?',
+                  body: 'Each drafted review goes up on its PR, where its author and the other reviewers see it.',
+                  confirm: 'Post all',
+                })) && onPostReview('all')
+              }
+            >
+              Post all
+            </button>
+          ) : undefined
+        }
+      >
         {needsReview.map(review)}
       </Lane>
       <Lane name="Has approvals" color="green" count={approved.length} empty="None." title="Other people's PRs someone has approved already">
@@ -115,7 +143,7 @@ export function PrBoard({ prs, stories, rules, hints, isShown, onOpenStory, refO
   )
 }
 
-function Lane(props: { name: string; color: PillColor; count: number; badge?: number; empty: string; title: string; children: ReactNode }) {
+function Lane(props: { name: string; color: PillColor; count: number; badge?: number; empty: string; title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className={`lane ${props.color}`}>
       <div className="lane-head" title={props.title}>
@@ -126,6 +154,7 @@ function Lane(props: { name: string; color: PillColor; count: number; badge?: nu
             {props.badge} on you
           </span>
         ) : null}
+        {props.action && <span className="lane-action">{props.action}</span>}
       </div>
       <div className="cards">
         {props.count === 0 && <p className="lane-empty">{props.empty}</p>}
@@ -212,8 +241,20 @@ function PrCard(props: {
   )
 }
 
-/** Someone else's PR: who opened it, where it stands, and a pencil that has the Reviewer draft a review of it. */
-function ReviewCard({ pr, isReviewerUp, now, onDraftReview }: { pr: ReviewPr; isReviewerUp: boolean; now: number; onDraftReview: (id: number) => void }) {
+/** Someone else's PR: who opened it, where it stands, a pencil that has the Reviewer draft a review, and Post. */
+function ReviewCard({
+  pr,
+  isReviewerUp,
+  now,
+  onDraftReview,
+  onPostReview,
+}: {
+  pr: ReviewPr
+  isReviewerUp: boolean
+  now: number
+  onDraftReview: (id: number) => void
+  onPostReview: (id: number | 'all') => void
+}) {
   const open = () => window.open(pr.url, '_blank')
   const state = pr.isDraft
     ? 'Draft: not ready for review yet'
@@ -245,6 +286,21 @@ function ReviewCard({ pr, isReviewerUp, now, onDraftReview }: { pr: ReviewPr; is
         >
           ✎
         </button>
+        {isReviewerUp && (
+          <button
+            title="Post the drafted review on the PR"
+            aria-label={`Post the review of PR ${pr.id}`}
+            onClick={async () =>
+              (await ask({
+                title: `Post the review of PR ${pr.id}?`,
+                body: 'The drafted review goes up on the PR, where its author and the other reviewers see it.',
+                confirm: 'Post review',
+              })) && onPostReview(pr.id)
+            }
+          >
+            ⤴
+          </button>
+        )}
       </div>
       <div className="card-title">
         <span className="card-ref">PR {pr.id}</span> {pr.title}

@@ -87,9 +87,8 @@ export function Card({ rules, story, hint, isSelected, isStarred, terminal, usag
       </div>
       <div className="card-foot">
         {isLive && <span className="dot" title="Terminal running" />}
-        <span>{story.id}</span>
-        <span>·</span>
-        <span className="cmd">{rules.nextCommand(story, hint).replace(` ${story.id}`, '')}</span>
+        {/* The id is on the title line already; the footer carries only what ▶ would run. */}
+        <span className="cmd" title="What ▶ Claude runs for this ticket">{rules.nextCommand(story, hint).replace(` ${story.id}`, '')}</span>
       </div>
     </div>
   )

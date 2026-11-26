@@ -31,7 +31,7 @@ export function tourSteps(workflow: Workflow): TourStep[] {
     },
     {
       title: 'PRs',
-      body: "Other people's PRs that need a review or already have approvals, your own open PRs (the ones waiting on you first), what you completed lately, and others' drafts. ✎ on a card, or the floating ▶ Review tick, has the Reviewer draft reviews. The badge counts your own PRs that wait on you.",
+      body: "Other people's PRs that need a review or already have approvals, your own open PRs (the ones waiting on you first), what you completed lately, and others' drafts. ✎ on a card, or the floating ▶ Review tick, has the Reviewer draft reviews; ⤴ on a card, or Post all, posts them, and nothing goes up until you say. The first badge counts your own PRs that wait on you, the purple one the PRs waiting on your review.",
       target: byText('.views .view', 'PRs'),
     },
     {
@@ -43,11 +43,6 @@ export function tourSteps(workflow: Workflow): TourStep[] {
       title: 'Tokens today',
       body: "What today's ticket sessions used, and all of them together, read from Claude's own transcripts. Cache reads are left out: they cost a tenth as much.",
       target: byText('.props .prop-name', 'Tokens'),
-    },
-    {
-      title: 'Reviews',
-      body: "Other people's open PRs, oldest first. Start the Reviewer to draft reviews; nothing is posted until you press Post.",
-      target: byText('.views .tool', 'Reviews'),
     },
     {
       title: 'Needs you',
